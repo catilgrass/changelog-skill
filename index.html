@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>changelog-skill</title>
+        <style>
+            :root {
+                --bg: #0b0e0c;
+                --panel: #101512;
+                --border: #223026;
+                --text: #cdd9cf;
+                --dim: #6f8274;
+                --accent: #7ee787;
+                --accent-dim: #2ea043;
+            }
+
+            * {
+                box-sizing: border-box;
+            }
+
+            html,
+            body {
+                margin: 0;
+                min-height: 100%;
+            }
+
+            body {
+                background: var(--bg);
+                color: var(--text);
+                font-family:
+                    ui-monospace, SFMono-Regular, Menlo, Consolas,
+                    "Liberation Mono", monospace;
+                font-size: 14px;
+                line-height: 1.65;
+                display: flex;
+                justify-content: center;
+                padding: 32px 16px;
+            }
+
+            a {
+                color: var(--accent);
+                text-decoration: none;
+            }
+
+            a:hover {
+                text-decoration: underline;
+            }
+
+            code {
+                font-family: inherit;
+            }
+
+            .term {
+                width: 100%;
+                max-width: 760px;
+                border: 1px solid var(--border);
+                background: var(--panel);
+                border-radius: 6px;
+                overflow: hidden;
+                box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
+            }
+
+            .bar {
+                display: flex;
+                align-items: center;
+                gap: 7px;
+                padding: 9px 14px;
+                border-bottom: 1px solid var(--border);
+                color: var(--dim);
+                font-size: 12px;
+            }
+
+            .dot {
+                width: 9px;
+                height: 9px;
+                border-radius: 50%;
+                background: var(--border);
+            }
+
+            .bar-title {
+                margin-left: 6px;
+            }
+
+            .content {
+                padding: 22px 24px 26px;
+            }
+
+            h1 {
+                margin: 4px 0 2px;
+                font-size: 22px;
+                font-weight: 600;
+                color: var(--accent);
+                letter-spacing: 0.5px;
+            }
+
+            h1::after {
+                content: "_";
+                animation: blink 1.2s steps(1) infinite;
+            }
+
+            @keyframes blink {
+                50% {
+                    opacity: 0;
+                }
+            }
+
+            p {
+                margin: 6px 0;
+            }
+
+            section {
+                margin-top: 22px;
+            }
+
+            .line {
+                color: var(--dim);
+                margin: 0 0 8px;
+            }
+
+            .prompt {
+                color: var(--accent-dim);
+                user-select: none;
+            }
+
+            .dim {
+                color: var(--dim);
+            }
+
+            .tabs {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 6px;
+                margin: 0 0 8px;
+            }
+
+            .tabs.hidden {
+                display: none;
+            }
+
+            button {
+                font-family: inherit;
+                font-size: 12px;
+                color: var(--dim);
+                background: transparent;
+                border: 1px solid var(--border);
+                border-radius: 3px;
+                padding: 3px 10px;
+                cursor: pointer;
+            }
+
+            button:hover {
+                color: var(--text);
+                border-color: var(--dim);
+            }
+
+            button.active {
+                color: var(--accent);
+                border-color: var(--accent-dim);
+                background: rgba(46, 160, 67, 0.12);
+            }
+
+            .cmd {
+                display: flex;
+                align-items: flex-start;
+                gap: 8px;
+                border: 1px solid var(--border);
+                background: #0a0d0b;
+                border-radius: 4px;
+                padding: 10px 12px;
+                margin: 8px 0;
+            }
+
+            .cmd .ps {
+                color: var(--accent-dim);
+                user-select: none;
+                white-space: nowrap;
+            }
+
+            .cmd code {
+                flex: 1;
+                min-width: 0;
+                overflow-x: auto;
+                white-space: pre-wrap;
+                word-break: break-all;
+                color: var(--text);
+            }
+
+            .cmd .copy {
+                flex: none;
+                padding: 2px 8px;
+            }
+
+            .hint {
+                color: var(--dim);
+                font-size: 12px;
+            }
+
+            footer {
+                margin-top: 26px;
+                padding-top: 12px;
+                border-top: 1px solid var(--border);
+                color: var(--dim);
+                font-size: 12px;
+                display: flex;
+                gap: 8px;
+            }
+
+            @media (max-width: 540px) {
+                body {
+                    padding: 12px 8px;
+                }
+
+                .content {
+                    padding: 16px 14px 20px;
+                }
+
+                .cmd {
+                    flex-wrap: wrap;
+                }
+
+                .cmd .copy {
+                    margin-left: auto;
+                }
+            }
+        </style>
+    </head>
+    <body>
+        <main class="term">
+            <div class="bar">
+                <span class="dot"></span>
+                <span class="dot"></span>
+                <span class="dot"></span>
+                <span class="bar-title">changelog-skill</span>
+            </div>
+            <div class="content">
+                <p class="line"><span class="prompt">$</span> cat README.md</p>
+                <h1>changelog-skill</h1>
+                <p class="dim">
+                    An agent skill for changelogs: writes
+                    <code>CHANGELOG-DETAILS.md</code>, generates
+                    <code>CHANGELOG.md</code>, and moves the project version.
+                </p>
+
+                <section>
+                    <p class="line"><span class="prompt">$</span> install</p>
+                    <div class="tabs" id="os-tabs">
+                        <button type="button" data-os="linux">linux</button>
+                        <button type="button" data-os="macos">macos</button>
+                        <button type="button" data-os="windows">windows</button>
+                    </div>
+                    <div class="tabs" id="shell-tabs">
+                        <button type="button" data-shell="curl">curl</button>
+                        <button type="button" data-shell="wget">wget</button>
+                    </div>
+
+                    <div class="cmd">
+                        <span class="ps" id="prompt">$</span>
+                        <code id="command"></code>
+                        <button type="button" class="copy" id="copy-command">
+                            copy
+                        </button>
+                    </div>
+                    <p class="hint">-&gt; ./.agents/skills/changelog-entry</p>
+                    <p class="hint">
+                        After install: wire
+                        <code>scripts/version.py</code>
+                        (<code>get_version</code>, <code>set_version</code>),
+                        then delete the TEMPLATE NOTICE comment block in
+                        <code>SKILL.md</code>.
+                    </p>
+                </section>
+
+                <section>
+                    <p class="line">
+                        <span class="prompt">$</span> install with an agent
+                    </p>
+                    <div class="cmd">
+                        <code id="agent-prompt"
+                            >Install the changelog-entry skill from
+                            https://github.com/catilgrass/changelog-skill into
+                            this project, wire scripts/version.py to this
+                            project's version source, confirm the changelog file
+                            names with me, and delete the template notice in
+                            SKILL.md.</code
+                        >
+                        <button type="button" class="copy" id="copy-prompt">
+                            copy
+                        </button>
+                    </div>
+                </section>
+
+                <footer>
+                    <a href="https://github.com/catilgrass/changelog-skill"
+                        >github</a
+                    >
+                    <span>/</span>
+                    <a
+                        href="https://github.com/catilgrass/changelog-skill/blob/main/LICENSE"
+                        >MIT</a
+                    >
+                </footer>
+            </div>
+        </main>
+        <script>
+            const BASE = "https://catilgrass.github.io/changelog-skill";
+            const AGENT_PROMPT =
+                "Install the changelog-entry skill from https://github.com/catilgrass/changelog-skill into this project, wire scripts/version.py to this project's version source, confirm the changelog file names with me, and delete the template notice in SKILL.md.";
+            const state = { os: "linux", shell: "curl" };
+
+            function detectOs() {
+                const raw =
+                    (navigator.userAgentData &&
+                        navigator.userAgentData.platform) ||
+                    navigator.platform ||
+                    navigator.userAgent ||
+                    "";
+                if (/win/i.test(raw)) return "windows";
+                if (/mac|iphone|ipad|ipod/i.test(raw)) return "macos";
+                return "linux";
+            }
+
+            function command() {
+                if (state.os === "windows") {
+                    return "iwr -useb " + BASE + "/install.ps1 | iex";
+                }
+                const fetch =
+                    state.shell === "wget"
+                        ? "wget -qO- " + BASE + "/install.sh"
+                        : "curl -fsSL " + BASE + "/install.sh";
+                return fetch + " | sh";
+            }
+
+            function render() {
+                document.getElementById("command").textContent = command();
+                document.getElementById("prompt").textContent =
+                    state.os === "windows" ? "PS>" : "$";
+                document.getElementById("agent-prompt").textContent =
+                    AGENT_PROMPT;
+                document
+                    .getElementById("shell-tabs")
+                    .classList.toggle("hidden", state.os === "windows");
+                document
+                    .querySelectorAll("#os-tabs button")
+                    .forEach((button) =>
+                        button.classList.toggle(
+                            "active",
+                            button.dataset.os === state.os,
+                        ),
+                    );
+                document
+                    .querySelectorAll("#shell-tabs button")
+                    .forEach((button) =>
+                        button.classList.toggle(
+                            "active",
+                            button.dataset.shell === state.shell,
+                        ),
+                    );
+            }
+
+            async function copyText(text, button) {
+                try {
+                    await navigator.clipboard.writeText(text);
+                } catch (error) {
+                    const area = document.createElement("textarea");
+                    area.value = text;
+                    document.body.appendChild(area);
+                    area.select();
+                    document.execCommand("copy");
+                    area.remove();
+                }
+                const old = button.textContent;
+                button.textContent = "copied";
+                setTimeout(() => {
+                    button.textContent = old;
+                }, 1200);
+            }
+
+            document.querySelectorAll("#os-tabs button").forEach((button) => {
+                button.addEventListener("click", () => {
+                    state.os = button.dataset.os;
+                    render();
+                });
+            });
+
+            document
+                .querySelectorAll("#shell-tabs button")
+                .forEach((button) => {
+                    button.addEventListener("click", () => {
+                        state.shell = button.dataset.shell;
+                        render();
+                    });
+                });
+
+            document
+                .getElementById("copy-command")
+                .addEventListener("click", (event) =>
+                    copyText(command(), event.currentTarget),
+                );
+            document
+                .getElementById("copy-prompt")
+                .addEventListener("click", (event) =>
+                    copyText(AGENT_PROMPT, event.currentTarget),
+                );
+
+            state.os = detectOs();
+            render();
+        </script>
+    </body>
+</html>

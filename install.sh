@@ -1,0 +1,134 @@
+#!/bin/sh
+set -eu
+
+REPO_URL="https://github.com/catilgrass/changelog-skill.git"
+TARBALL_URL="https://github.com/catilgrass/changelog-skill/archive/refs/heads/main.tar.gz"
+SKILL_NAME="changelog-entry"
+
+assume_yes=0
+source_dir=""
+tmp=""
+
+cleanup() {
+    if [ -n "$tmp" ] && [ -d "$tmp" ]; then
+        rm -rf "$tmp"
+    fi
+}
+
+usage() {
+    cat <<'EOF'
+Install the changelog-entry agent skill into this project.
+
+USAGE:
+    install.sh [--yes]
+
+OPTIONS:
+    --yes, -y    Overwrite an existing installation without asking
+    -h, --help   Show this help
+EOF
+}
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --yes|-y) assume_yes=1 ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            echo "install.sh: unknown argument: $1" >&2
+            usage >&2
+            exit 2
+            ;;
+    esac
+    shift
+done
+
+destination="$PWD/.agents/skills/$SKILL_NAME"
+
+if [ -n "${0:-}" ] && [ -f "$0" ]; then
+    script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+    if [ -f "$script_dir/skill/SKILL.md" ]; then
+        source_dir="$script_dir/skill"
+    fi
+fi
+
+if [ -z "$source_dir" ]; then
+    trap cleanup EXIT INT TERM
+    tmp=$(mktemp -d 2>/dev/null || mktemp -d -t changelog-skill)
+
+    if command -v git >/dev/null 2>&1; then
+        if git clone --depth 1 "$REPO_URL" "$tmp/repo" >/dev/null 2>&1; then
+            if [ -f "$tmp/repo/skill/SKILL.md" ]; then
+                source_dir="$tmp/repo/skill"
+            fi
+        fi
+    fi
+
+    if [ -z "$source_dir" ]; then
+        archive="$tmp/repo.tar.gz"
+        fetched=0
+
+        if command -v curl >/dev/null 2>&1; then
+            if curl -fsSL "$TARBALL_URL" -o "$archive"; then
+                fetched=1
+            fi
+        fi
+
+        if [ "$fetched" -eq 0 ] && command -v wget >/dev/null 2>&1; then
+            if wget -qO "$archive" "$TARBALL_URL"; then
+                fetched=1
+            fi
+        fi
+
+        if [ "$fetched" -eq 0 ]; then
+            echo "install.sh: could not fetch https://github.com/catilgrass/changelog-skill (tried git, curl, wget)" >&2
+            exit 1
+        fi
+
+        mkdir -p "$tmp/unpack"
+        if ! tar -xzf "$archive" -C "$tmp/unpack" >/dev/null 2>&1; then
+            echo "install.sh: could not extract the downloaded archive" >&2
+            exit 1
+        fi
+
+        for candidate in "$tmp"/unpack/*/skill; do
+            if [ -f "$candidate/SKILL.md" ]; then
+                source_dir="$candidate"
+                break
+            fi
+        done
+
+        if [ -z "$source_dir" ]; then
+            echo "install.sh: the downloaded archive has no skill/SKILL.md" >&2
+            exit 1
+        fi
+    fi
+fi
+
+if [ -e "$destination" ] && [ "$assume_yes" -eq 0 ]; then
+    answer=""
+    if [ -r /dev/tty ]; then
+        { printf 'changelog-entry is already installed at %s. Overwrite? [y/N] ' "$destination" > /dev/tty; } 2>/dev/null || true
+        { IFS= read -r answer < /dev/tty; } 2>/dev/null || answer=""
+    fi
+    case "$answer" in
+        y|Y|yes|YES|Yes) ;;
+        *)
+            echo "changelog-entry is already installed at $destination. Re-run with --yes to overwrite." >&2
+            exit 1
+            ;;
+    esac
+fi
+
+if [ -e "$destination" ]; then
+    rm -rf "$destination"
+fi
+
+mkdir -p "$destination"
+cp -R "$source_dir/." "$destination/"
+chmod +x "$destination/scripts/changelog.py" 2>/dev/null || true
+
+echo "Installed changelog-entry to $destination"
+echo "Next: wire $destination/scripts/version.py (get_version, set_version),"
+echo "then delete the TEMPLATE NOTICE comment block in $destination/SKILL.md."
