@@ -3,30 +3,37 @@ name: changelog-entry
 description: Record a change to the project's shipped content in `CHANGELOG-DETAILS.md` with the bundled `scripts/changelog.py`, and decide whether the current version already covers it. `CHANGELOG.md` is the summary generated from those details. Use after finishing a change to shipped code, or when the user asks for a changelog entry, a release note, or how to fill `__CHANGELOG_DRAFT.md`. Do not use for tooling, docs-only, comment-only, formatting-only or test-only changes.
 ---
 
-<!--
-TEMPLATE NOTICE: delete this comment block after setup.
+<!-- TEMPLATE NOTICE: delete this comment block after setup.
+Setup flow for the agent:
 
-Before formal use, settle two things with the user:
-
-1. Version interface. `scripts/version.py` is left blank on purpose:
-   `get_version` returns the fixed number "0.1.0" and `set_version` only writes
-   the value under tmp. Wire both functions to the project's real version source
-   (for example `Cargo.toml` for a Rust workspace or `package.json` for a Node
-   project), put the files `set_version` rewrites in `VERSION_FILES`, and delete
-   the `UNINTEGRATED` comment blocks in `scripts/version.py`.
-2. File names. Tell the user the default names and confirm them: the details at
-   the repository root (`CHANGELOG-DETAILS.md`), the generated summary
-   (`CHANGELOG.md`), the temporary draft (`__CHANGELOG_DRAFT.md`), the summary
-   backup and rewrite (`__CHANGELOG_BACKUP.md`, `__CHANGELOG_REWRITE.md`), and
-   the details backup and rewrite (`__CHANGELOG_DETAILS_BACKUP.md`,
-   `__CHANGELOG_DETAILS_REWRITE.md`). Suggest names that fit the project layout,
-   for example `dev/CHANGELOG-DETAILS.md` or `docs/CHANGELOG-DETAILS.md` when
-   that is where the project keeps its docs, and a project-specific draft name
-   when another tool already uses `__CHANGELOG_DRAFT.md`. For any name the user
-   chooses, update the constants at the top of `scripts/changelog.py` and the
-   matching paths in this file.
-
-After both are done, delete this comment block.
+1. Install this skill first into `.agents/skills/changelog-entry`, then read the
+   editable files below. Do not investigate the project's version source or
+   directory layout before installing.
+2. Stop and ask the user directly instead of searching the project on your own.
+   Ask two questions, offering a suggestion for each:
+   - Where the project version lives and how it should be read and written.
+     Suggest a simple choice that fits what the user describes, for example a
+     `VERSION` file at the repository root or a manifest file the user names.
+   - What names to use for the details, generated changelog, temporary draft,
+     backup and rewrite files. Suggest the defaults: `CHANGELOG-DETAILS.md`
+     (details at the repository root), `CHANGELOG.md` (generated summary),
+     `__CHANGELOG_DRAFT.md` (draft), `__CHANGELOG_BACKUP.md` and
+     `__CHANGELOG_REWRITE.md` (summary backup and rewrite), and
+     `__CHANGELOG_DETAILS_BACKUP.md` and `__CHANGELOG_DETAILS_REWRITE.md`
+     (details backup and rewrite). Propose paths that fit the layout the user
+     describes, for example `dev/CHANGELOG-DETAILS.md` or
+     `docs/CHANGELOG-DETAILS.md`.
+3. Apply the answers only in the editable files:
+   - `scripts/version.py`: wire `get_version` and `set_version` to the version
+     source the user named, list the files `set_version` rewrites in
+     `VERSION_FILES`, and delete its `UNINTEGRATED` comment blocks.
+   - `scripts/config.py`: set the file names the user chose and delete its
+     `UNINTEGRATED` comment block.
+   Do not edit the fixed files (`scripts/changelog.py`, `scripts/document.py`,
+   `scripts/draft.py`, `scripts/conflict.py`, `scripts/errors.py`,
+   `scripts/util.py`); updates overwrite fixed files and keep the editable ones.
+4. After the answers are applied, delete this comment block. A later update
+   keeps this notice deleted.
 -->
 
 # Writing a Changelog Entry
@@ -35,7 +42,8 @@ A project keeps its changelog in two files. `CHANGELOG-DETAILS.md` at the reposi
 one a person or agent writes: every version, category and entry with its body. `CHANGELOG.md` at
 the repository root is generated from it in the same run that changes the details, with the same title, versions
 and categories, each entry a list item linked to its paragraph in the details. The summary is
-never written by hand.
+never written by hand. The names in this guide are the defaults; the paths the editor uses come
+from `scripts/config.py`.
 
 Run the bundled editor from the repository root as
 `python3 <skill>/scripts/changelog.py <COMMAND>`, where `<skill>` is the directory holding this

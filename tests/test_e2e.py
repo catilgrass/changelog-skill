@@ -359,6 +359,40 @@ class CliTests(unittest.TestCase):
             self.assertEqual(allowed.returncode, 0, allowed.stderr)
             self.assertEqual(read_text(repo / "VERSION"), "0.5.0\n")
 
+    def test_config_controls_file_names(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            tool = base / "tool"
+            shutil.copytree(SKILL_DIR, tool)
+            config_path = tool / "scripts" / "config.py"
+            config_text = read_text(config_path)
+            config_text = config_text.replace(
+                'DETAILS = "CHANGELOG-DETAILS.md"', 'DETAILS = "docs/NOTES.md"'
+            ).replace(
+                'CHANGELOG = "CHANGELOG.md"', 'CHANGELOG = "docs/NOTES-SUMMARY.md"'
+            )
+            write_text(config_path, config_text)
+
+            repo = base / "repo"
+            repo.mkdir()
+            init_repo(repo)
+            script = tool / "scripts" / "changelog.py"
+
+            help_page = run_cli(["--help"], repo, script=script)
+            self.assertEqual(help_page.returncode, 0)
+            self.assertIn("docs/NOTES.md", help_page.stdout)
+
+            run_cli(["write-reset"], repo, script=script)
+            write_text(repo / "__CHANGELOG_DRAFT.md", DRAFT_OK)
+            wrote = run_cli(["write"], repo, script=script)
+            self.assertEqual(wrote.returncode, 0, wrote.stderr)
+            self.assertTrue((repo / "docs" / "NOTES.md").is_file())
+            self.assertTrue((repo / "docs" / "NOTES-SUMMARY.md").is_file())
+            self.assertFalse((repo / "CHANGELOG-DETAILS.md").exists())
+            self.assertFalse((repo / "CHANGELOG.md").exists())
+            summary = read_text(repo / "docs" / "NOTES-SUMMARY.md")
+            self.assertIn("docs/NOTES.md#1-app-cli-sync-fix-the-blocking-read-in-sync", summary)
+
     def test_write_without_version_is_refused(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
@@ -397,6 +431,12 @@ class InstallerTests(unittest.TestCase):
             dest = project / ".agents" / "skills" / "changelog-entry"
             self.assertTrue((dest / "SKILL.md").is_file())
             self.assertTrue((dest / "scripts" / "changelog.py").is_file())
+            self.assertTrue((dest / "scripts" / "document.py").is_file())
+            self.assertTrue((dest / "scripts" / "draft.py").is_file())
+            self.assertTrue((dest / "scripts" / "conflict.py").is_file())
+            self.assertTrue((dest / "scripts" / "errors.py").is_file())
+            self.assertTrue((dest / "scripts" / "util.py").is_file())
+            self.assertTrue((dest / "scripts" / "config.py").is_file())
             self.assertTrue((dest / "scripts" / "version.py").is_file())
             self.assertFalse((dest / "tests").exists())
             self.assertFalse((dest / "install.sh").exists())
@@ -414,9 +454,10 @@ class InstallerTests(unittest.TestCase):
             self.assertEqual(help_page.returncode, 0)
             self.assertIn("COMMANDS:", help_page.stdout)
 
-            marker = dest / "MARKER"
-            marker.write_text("x", encoding="utf-8")
-            overwrite = subprocess.run(
+            (dest / "scripts" / "changelog.py").write_text("stale", encoding="utf-8")
+            (dest / "scripts" / "config.py").write_text("# custom config\n", encoding="utf-8")
+            (dest / "scripts" / "version.py").write_text("# custom version\n", encoding="utf-8")
+            update = subprocess.run(
                 ["sh", str(INSTALL_SH), "--yes"],
                 cwd=project,
                 capture_output=True,
@@ -425,8 +466,52 @@ class InstallerTests(unittest.TestCase):
                 timeout=60,
                 check=False,
             )
-            self.assertEqual(overwrite.returncode, 0, overwrite.stderr)
-            self.assertFalse(marker.exists())
+            self.assertEqual(update.returncode, 0, update.stderr)
+            self.assertIn("fixed files only", update.stdout)
+            self.assertEqual(
+                read_text(dest / "scripts" / "changelog.py"),
+                read_text(SKILL_DIR / "scripts" / "changelog.py"),
+            )
+            self.assertEqual(read_text(dest / "scripts" / "config.py"), "# custom config\n")
+            self.assertEqual(read_text(dest / "scripts" / "version.py"), "# custom version\n")
+            self.assertIn("TEMPLATE NOTICE", read_text(dest / "SKILL.md"))
+
+    def test_install_sh_update_keeps_notice_deleted(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            first = subprocess.run(
+                ["sh", str(INSTALL_SH), "--yes"],
+                cwd=project,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                timeout=60,
+                check=False,
+            )
+            self.assertEqual(first.returncode, 0, first.stderr)
+            dest = project / ".agents" / "skills" / "changelog-entry"
+            skill_path = dest / "SKILL.md"
+            installed = read_text(skill_path)
+            start = installed.index("<!-- TEMPLATE NOTICE")
+            end = installed.index("-->", start) + len("-->")
+            write_text(skill_path, installed[:start] + installed[end:])
+            (dest / "scripts" / "config.py").write_text("# custom config\n", encoding="utf-8")
+
+            update = subprocess.run(
+                ["sh", str(INSTALL_SH), "--yes"],
+                cwd=project,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                timeout=60,
+                check=False,
+            )
+            self.assertEqual(update.returncode, 0, update.stderr)
+            updated = read_text(skill_path)
+            self.assertNotIn("TEMPLATE NOTICE", updated)
+            self.assertTrue(updated.startswith("---\n"))
+            self.assertIn("# Writing a Changelog Entry", updated)
+            self.assertEqual(read_text(dest / "scripts" / "config.py"), "# custom config\n")
 
     def test_install_sh_refuses_without_yes_when_installed(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -511,9 +596,10 @@ class ContentTests(unittest.TestCase):
 
     def test_template_notice_and_defaults(self) -> None:
         skill = read_text(SKILL_DIR / "SKILL.md")
+        self.assertIn("<!-- TEMPLATE NOTICE", skill)
         for needle in (
-            "TEMPLATE NOTICE",
             "UNINTEGRATED",
+            "scripts/config.py",
             "CHANGELOG-DETAILS.md",
             "CHANGELOG.md",
             "__CHANGELOG_DRAFT.md",
@@ -524,8 +610,14 @@ class ContentTests(unittest.TestCase):
         ):
             self.assertIn(needle, skill)
         lowered = skill.lower()
+        self.assertIn("stop and ask the user", lowered)
+        self.assertIn("do not investigate", lowered)
         self.assertIn("confirm", lowered)
         self.assertIn("suggest", lowered)
+
+        config = read_text(SKILL_DIR / "scripts" / "config.py")
+        self.assertIn("UNINTEGRATED", config)
+        self.assertIn('DETAILS = "CHANGELOG-DETAILS.md"', config)
 
         version = read_text(SKILL_DIR / "scripts" / "version.py")
         self.assertIn("UNINTEGRATED", version)

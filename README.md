@@ -20,19 +20,19 @@ Windows PowerShell:
 iwr -useb https://catilgrass.github.io/changelog-skill/install.ps1 | iex
 ```
 
-`wget -qO-` works in place of `curl -fsSL`. The installer asks before overwriting an existing install; pass `--yes` (or `-Yes`) to skip the prompt.
+`wget -qO-` works in place of `curl -fsSL`. The installer asks before updating an existing install; pass `--yes` (or `-Yes`) to skip the prompt. Update mode overwrites the fixed files and keeps the editable files (`scripts/config.py`, `scripts/version.py`), and removes the template notice from `SKILL.md` when the installed copy already had it removed.
 
 ## Install with an agent
 
 Copy this sentence to your agent:
 
 ```text
-Install the changelog-entry skill from https://github.com/catilgrass/changelog-skill into this project, wire scripts/version.py to this project's version source, confirm the changelog file names with me, and delete the template notice in SKILL.md.
+Install the changelog-entry skill from https://github.com/catilgrass/changelog-skill into this project first, then stop and ask me for the version source and changelog file names instead of investigating on your own; wire scripts/config.py and scripts/version.py with my answers and delete the template notice in SKILL.md.
 ```
 
 ## Usage
 
-The skill is installed as `changelog-entry`. Before formal use, wire `get_version` and `set_version` in `scripts/version.py` to the project's version source, then delete the template comment block in `SKILL.md`.
+The skill is installed as `changelog-entry`. Before formal use, adapt the editable files only: wire `get_version` and `set_version` in `scripts/version.py`, set the file names in `scripts/config.py`, then delete the template notice comment in `SKILL.md`. The other Python modules are fixed and are replaced on update.
 
 It keeps two files:
 

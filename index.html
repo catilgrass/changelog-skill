@@ -263,11 +263,10 @@
                     </div>
                     <p class="hint">-&gt; ./.agents/skills/changelog-entry</p>
                     <p class="hint">
-                        After install: wire
-                        <code>scripts/version.py</code>
-                        (<code>get_version</code>, <code>set_version</code>),
-                        then delete the TEMPLATE NOTICE comment block in
-                        <code>SKILL.md</code>.
+                        After install: answer the version source and file-name
+                        questions, wire <code>scripts/config.py</code> and
+                        <code>scripts/version.py</code>, then delete the
+                        TEMPLATE NOTICE comment block in <code>SKILL.md</code>.
                     </p>
                 </section>
 
@@ -279,10 +278,11 @@
                         <code id="agent-prompt"
                             >Install the changelog-entry skill from
                             https://github.com/catilgrass/changelog-skill into
-                            this project, wire scripts/version.py to this
-                            project's version source, confirm the changelog file
-                            names with me, and delete the template notice in
-                            SKILL.md.</code
+                            this project first, then stop and ask me for the
+                            version source and changelog file names instead of
+                            investigating on your own; wire scripts/config.py
+                            and scripts/version.py with my answers and delete
+                            the template notice in SKILL.md.</code
                         >
                         <button type="button" class="copy" id="copy-prompt">
                             copy
@@ -305,7 +305,7 @@
         <script>
             const BASE = "https://catilgrass.github.io/changelog-skill";
             const AGENT_PROMPT =
-                "Install the changelog-entry skill from https://github.com/catilgrass/changelog-skill into this project, wire scripts/version.py to this project's version source, confirm the changelog file names with me, and delete the template notice in SKILL.md.";
+                "Install the changelog-entry skill from https://github.com/catilgrass/changelog-skill into this project first, then stop and ask me for the version source and changelog file names instead of investigating on your own; wire scripts/config.py and scripts/version.py with my answers and delete the template notice in SKILL.md.";
             const state = { os: "linux", shell: "curl" };
 
             function detectOs() {

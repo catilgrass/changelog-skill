@@ -12,7 +12,7 @@ USAGE:
     install.ps1 [-Yes]
 
 OPTIONS:
-    -Yes    Overwrite an existing installation without asking
+    -Yes    Update an existing installation without asking
     -Help   Show this help
 "@
 }
@@ -85,22 +85,66 @@ try {
         }
     }
 
-    if (Test-Path $destination) {
-        if (-not $assumeYes) {
-            $answer = Read-Host "changelog-entry is already installed at $destination. Overwrite? [y/N]"
-            if ($answer -notmatch '^[yY]') {
-                Write-Host "changelog-entry is already installed at $destination. Re-run with -Yes to overwrite."
-                exit 1
-            }
+    $updating = Test-Path $destination
+    $oldNotice = $true
+    if ($updating) {
+        $installedSkill = Join-Path $destination "SKILL.md"
+        if (Test-Path $installedSkill) {
+            $installedText = [System.IO.File]::ReadAllText($installedSkill)
+            $oldNotice = $installedText -match 'TEMPLATE NOTICE'
+        } else {
+            $oldNotice = $false
         }
-        Remove-Item -Path $destination -Recurse -Force
     }
 
-    New-Item -ItemType Directory -Path $destination -Force | Out-Null
-    Copy-Item -Path (Join-Path $sourceDir "*") -Destination $destination -Recurse -Force
+    if ($updating -and -not $assumeYes) {
+        $answer = Read-Host "changelog-entry is already installed at $destination. Update fixed files (editable files kept)? [y/N]"
+        if ($answer -notmatch '^[yY]') {
+            Write-Host "changelog-entry is already installed at $destination. Re-run with -Yes to update."
+            exit 1
+        }
+    }
 
-    Write-Host "Installed changelog-entry to $destination"
-    Write-Host "Next: wire $destination\scripts\version.py (get_version, set_version),"
+    if (-not (Test-Path $destination)) {
+        New-Item -ItemType Directory -Path $destination -Force | Out-Null
+    }
+
+    $sourceRoot = (Resolve-Path $sourceDir).Path.TrimEnd('\', '/')
+    $sourceFiles = Get-ChildItem -Path $sourceRoot -Recurse -File | Where-Object {
+        $_.FullName -notmatch '\\__pycache__\\' -and $_.Extension -ne '.pyc'
+    }
+    foreach ($file in $sourceFiles) {
+        $relative = $file.FullName.Substring($sourceRoot.Length).TrimStart('\', '/')
+        if ($updating -and ($relative -eq 'scripts\config.py' -or $relative -eq 'scripts\version.py')) {
+            $existing = Join-Path $destination $relative
+            if (Test-Path $existing) {
+                continue
+            }
+        }
+        $target = Join-Path $destination $relative
+        $parent = Split-Path -Parent $target
+        if (-not (Test-Path $parent)) {
+            New-Item -ItemType Directory -Path $parent -Force | Out-Null
+        }
+        Copy-Item -Path $file.FullName -Destination $target -Force
+    }
+
+    if ($updating -and -not $oldNotice) {
+        $installedSkill = Join-Path $destination "SKILL.md"
+        if (Test-Path $installedSkill) {
+            $content = [System.IO.File]::ReadAllText($installedSkill)
+            $content = [System.Text.RegularExpressions.Regex]::Replace($content, '(?s)<!-- TEMPLATE NOTICE.*?-->\r?\n?', '')
+            $utf8 = [System.Text.UTF8Encoding]::new($false)
+            [System.IO.File]::WriteAllText($installedSkill, $content, $utf8)
+        }
+    }
+
+    if ($updating) {
+        Write-Host "Updated changelog-entry at $destination (fixed files only; editable files kept)"
+    } else {
+        Write-Host "Installed changelog-entry to $destination"
+    }
+    Write-Host "Next: edit $destination\scripts\version.py and $destination\scripts\config.py as the user confirms,"
     Write-Host "then delete the TEMPLATE NOTICE comment block in $destination\SKILL.md."
 } finally {
     if ($tempDir -and (Test-Path $tempDir)) {
