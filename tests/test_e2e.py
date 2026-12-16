@@ -686,6 +686,7 @@ class ContentTests(unittest.TestCase):
         self.assertIn('id="lang-zh"', page)
         self.assertIn('id="lang-en"', page)
         self.assertIn('id="mode-tabs"', page)
+        self.assertIn('id="diff-rain"', page)
         self.assertIn("Click to copy", page)
         self.assertIn(
             'href="https://github.com/catilgrass/changelog-skill"', page

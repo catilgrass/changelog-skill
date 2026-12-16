@@ -29,7 +29,18 @@
             }
 
             body {
-                background: var(--bg);
+                background:
+                    radial-gradient(
+                        900px circle at 15% 0%,
+                        rgba(46, 160, 67, 0.08),
+                        transparent 60%
+                    ),
+                    radial-gradient(
+                        800px circle at 85% 100%,
+                        rgba(126, 231, 135, 0.05),
+                        transparent 60%
+                    ),
+                    var(--bg);
                 color: var(--text);
                 font-family:
                     system-ui,
@@ -111,7 +122,18 @@
                 color: var(--border-soft);
             }
 
+            .diff-rain {
+                position: fixed;
+                inset: 0;
+                z-index: 0;
+                width: 100%;
+                height: 100%;
+                pointer-events: none;
+            }
+
             .landing {
+                position: relative;
+                z-index: 1;
                 min-height: 100vh;
                 min-height: 100svh;
                 display: flex;
@@ -571,6 +593,7 @@
         </style>
     </head>
     <body>
+        <canvas class="diff-rain" id="diff-rain" aria-hidden="true"></canvas>
         <header class="topbar">
             <span class="top-title">changelog-entry/SKILL.md</span>
             <nav class="langs" aria-label="Language">
@@ -939,6 +962,529 @@
             renderLang();
             renderMode();
             setSlide(0);
+
+            (() => {
+                const canvas = document.getElementById("diff-rain");
+                const ctx = canvas.getContext("2d");
+                if (!ctx) return;
+
+                const SNIPPETS = [
+ [
+  "diff --git a/core/src/program.rs b/core/src/program.rs",
+  "index 1b9c9975..3a085e23 100644",
+  "--- a/core/src/program.rs",
+  "+++ b/core/src/program.rs",
+  "@@ -142,6 +157,47 @@ where",
+  "+    /// Emits one inline render record according to the current stream state.",
+  "+    ///",
+  "+    /// In `Direct` mode the record is written and flushed immediately. In",
+  "+    /// `Capture` mode it is stored for `take_captured_records`.",
+  "+    pub(crate) fn emit_rendered_record(&self, record: RenderedRecord) {",
+  "+        #[cfg(feature = \"structural_renderer\")]",
+  "+        self.render_stream_used.store(true, Ordering::Relaxed);",
+  "+",
+  "+        let mut state = self",
+  "+            .render_stream",
+  "+            .lock()",
+  "+            .unwrap_or_else(std::sync::PoisonError::into_inner);",
+  "+",
+  "+        match &mut *state {",
+  "+            RenderStreamState::Direct { enabled: true } => {",
+  "+                crate::renderer::stream::write_rendered_record(&record);",
+  "+            }",
+  "+            RenderStreamState::Direct { enabled: false } => {}",
+  "+            RenderStreamState::Capture(records) => records.push(record),",
+  "+        }",
+  "+    }"
+ ],
+ [
+  "diff --git a/changelog/src/document.rs b/changelog/src/document.rs",
+  "index 51eadea0..8a56709d 100644",
+  "--- a/changelog/src/document.rs",
+  "+++ b/changelog/src/document.rs",
+  "@@ -384,6 +435,35 @@ impl Document {",
+  "+    /// Merges duplicate version and category sections and puts every entry in its written order.",
+  "+    ///",
+  "+    /// A merge or rebase conflict can copy both sides of a change into the file, leaving the same",
+  "+    /// version heading or category heading twice and two entries numbered alike.",
+  "+    pub fn normalize(&mut self) {",
+  "+        let mut versions: Vec<Version> = Vec::with_capacity(self.versions.len());",
+  "+",
+  "+        for version in self.versions.drain(..) {",
+  "+            if let Some(existing) = versions.iter_mut().find(|current| {",
+  "+                current.version == version.version && current.status == version.status",
+  "+            }) {",
+  "+                existing.body.extend(version.body);",
+  "+            } else {",
+  "+                versions.push(version);",
+  "+            }",
+  "+        }",
+  "+",
+  "+        for version in &mut versions {",
+  "+            let mut body = VersionBody::parse(&version.body, version.level);",
+  "+            body.merge_categories();",
+  "+            body.sort();",
+  "+            version.body = body.render().lines().map(str::to_owned).collect();",
+  "+        }",
+  "+",
+  "+        self.versions = versions;",
+  "+    }"
+ ],
+ [
+  "diff --git a/src/write/bring.rs b/src/write/bring.rs",
+  "index f48f1a56..656dd561 100644",
+  "--- a/src/write/bring.rs",
+  "+++ b/src/write/bring.rs",
+  "@@ -1630,13 +1631,14 @@ pub fn resolve(",
+  "     let mut landings = BTreeSet::new();",
+  " ",
+  "     for Wanted { id, data, path, .. } in matched {",
+  "-        // What is to come in is something this Layout does not hold.",
+  "-        if layout.entry(id).is_some() {",
+  "+        let inside = inside_tree(root, &path);",
+  "+",
+  "+        // A landing inside a tree is that tree's business: a Uuid may sit at a Layout path and in a",
+  "+        // tree at once, so only a Layout-level landing asks whether the Layout already holds it.",
+  "+        if inside.is_none() && layout.entry(id).is_some() {",
+  "             return Err(Refusal::Known(id.to_string()));",
+  "         }",
+  " ",
+  "-        let inside = inside_tree(root, &path);",
+  "-",
+  "         // A place cannot pin the tree that holds it, or a tree above that one: the version it pins",
+  "         // would name the structure that names the place, and go on naming it without end."
+ ],
+ [
+  "diff --git a/src/osc94/guard.rs b/src/osc94/guard.rs",
+  "index d17f483f..352fd40d 100644",
+  "--- a/src/osc94/guard.rs",
+  "+++ b/src/osc94/guard.rs",
+  "@@ -198,6 +198,8 @@ impl OSC94Guard {",
+  " ",
+  " impl Drop for OSC94Guard {",
+  "     fn drop(&mut self) {",
+  "-        OSC94State::Clean.send();",
+  "+        if self.is_support {",
+  "+            OSC94State::Clean.send();",
+  "+        }",
+  "     }",
+  " }"
+ ],
+ [
+  "diff --git a/core/src/constants/picker.rs b/core/src/constants/picker.rs",
+  "index 77e4dd28..a7b0c1cb 100644",
+  "--- a/core/src/constants/picker.rs",
+  "+++ b/core/src/constants/picker.rs",
+  "@@ -1,135 +1,74 @@",
+  " use arg_picker::{PickerArg, value::Flag};",
+  "-use std::marker::PhantomData;",
+  " ",
+  " /// Help flag: display usage information.",
+  " /// - `full`: `[\"help\"]`",
+  " /// - `short`: `'h'`",
+  "-pub const HELP_FLAG: PickerArg<Flag> = PickerArg::<Flag> {",
+  "-    full: &[\"help\"],",
+  "-    short: Some('h'),",
+  "-    positional: false,",
+  "-    internal_type: PhantomData,",
+  "-};",
+  "+pub const HELP_FLAG: PickerArg<Flag> = PickerArg::<Flag>::new(&[\"help\"], Some('h'), false);"
+ ],
+ [
+  "diff --git a/core/src/program/collection.rs b/core/src/program/collection.rs",
+  "index 56ccd1e6..d80bf6bd 100644",
+  "--- a/core/src/program/collection.rs",
+  "+++ b/core/src/program/collection.rs",
+  "@@ -106,4 +106,34 @@ pub trait ProgramCollect {",
+  "+    /// Renders one value as a single structural stream record.",
+  "+    ///",
+  "+    /// This is the streaming counterpart of",
+  "+    /// [`structural_render`](Self::structural_render): it appends one framed",
+  "+    /// record (JSONL, pretty JSON record, YAML document, etc.) instead of a",
+  "+    /// complete single document.",
+  "+    ///",
+  "+    /// # Errors",
+  "+    ///",
+  "+    /// Returns `Err(StructuralRendererSerializeError)` if serialization fails.",
+  "+    #[cfg(feature = \"structural_renderer\")]",
+  "+    fn structural_render_stream(",
+  "+        any: &AnyOutput<Self::Enum>,",
+  "+        setting: &StructuralRendererSetting,",
+  "+    ) -> Result<RenderResult, StructuralRendererSerializeError> {",
+  "+        let _ = (any, setting);",
+  "+        Ok(RenderResult::default())",
+  "+    }"
+ ]
+];
+
+                const FONT =
+                    '500 11px system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
+                const LINE_H = 13;
+                const PANE_PAD_X = 14;
+                const PANE_TOP = 10;
+                const RADIUS = 190;
+                const SPRING = 55;
+                const DAMPING = 6;
+                const PUSH = 12000;
+                const MAX_OFFSET = 240;
+                const reducedMotion = window.matchMedia(
+                    "(prefers-reduced-motion: reduce)",
+                ).matches;
+
+                const STYLES = {
+                    header: { color: "#e8efe9", alpha: 0.32 },
+                    hunk: { color: "#56d4dd", alpha: 0.36 },
+                    add: { color: "#7ee787", alpha: 0.32 },
+                    del: { color: "#f87171", alpha: 0.3 },
+                    context: { color: "#b6c2b8", alpha: 0.16 },
+                };
+
+                let width = 0;
+                let height = 0;
+                let panes = [];
+                let activeCells = [];
+                let last = performance.now();
+                const widths = new Map();
+                const pointer = { x: -9999, y: -9999, active: false };
+
+                function styleFor(text) {
+                    if (
+                        text.startsWith("diff --git") ||
+                        text.startsWith("index ") ||
+                        text.startsWith("--- ") ||
+                        text.startsWith("+++ ")
+                    ) {
+                        return STYLES.header;
+                    }
+                    if (text.startsWith("@@")) return STYLES.hunk;
+                    if (text.startsWith("+")) return STYLES.add;
+                    if (text.startsWith("-")) return STYLES.del;
+                    return STYLES.context;
+                }
+
+                function charWidth(ch) {
+                    let w = widths.get(ch);
+                    if (w === undefined) {
+                        w = ctx.measureText(ch).width;
+                        widths.set(ch, w);
+                    }
+                    return w;
+                }
+
+                function makeFeeder() {
+                    let queue = [];
+                    let bag = [];
+                    let lastIndex = -1;
+                    return () => {
+                        if (queue.length === 0) {
+                            if (bag.length === 0) {
+                                bag = SNIPPETS.map((_, index) => index);
+                                for (let i = bag.length - 1; i > 0; i -= 1) {
+                                    const j = Math.floor(
+                                        Math.random() * (i + 1),
+                                    );
+                                    [bag[i], bag[j]] = [bag[j], bag[i]];
+                                }
+                                if (
+                                    bag.length > 1 &&
+                                    bag[bag.length - 1] === lastIndex
+                                ) {
+                                    const swap = bag[0];
+                                    bag[0] = bag[bag.length - 1];
+                                    bag[bag.length - 1] = swap;
+                                }
+                            }
+                            const index = bag.pop();
+                            lastIndex = index;
+                            queue = [...SNIPPETS[index], ""];
+                        }
+                        return queue.shift();
+                    };
+                }
+
+                function makeLine(text, pane) {
+                    const style = styleFor(text);
+                    const maxWidth = pane.width - PANE_PAD_X * 2;
+                    const cells = [];
+                    let x = 0;
+                    let visible = "";
+                    for (const ch of text) {
+                        const w = charWidth(ch);
+                        if (x + w > maxWidth) break;
+                        cells.push({
+                            ch,
+                            x,
+                            ox: 0,
+                            oy: 0,
+                            vx: 0,
+                            vy: 0,
+                            active: false,
+                        });
+                        visible += ch;
+                        x += w;
+                    }
+                    return {
+                        pane,
+                        text: visible,
+                        color: style.color,
+                        alpha: style.alpha,
+                        cells,
+                        activeCount: 0,
+                        y: 0,
+                        gone: false,
+                    };
+                }
+
+                function build() {
+                    panes = [];
+                    activeCells = [];
+                    const columns = Math.max(
+                        1,
+                        Math.min(4, Math.round(width / 520)),
+                    );
+                    const paneWidth = width / columns;
+                    const rows = Math.ceil((height + 40) / LINE_H) + 2;
+                    for (let column = 0; column < columns; column += 1) {
+                        const pane = {
+                            x: column * paneWidth,
+                            width: paneWidth,
+                            top: PANE_TOP,
+                            offset: Math.random() * LINE_H,
+                            speed: 10 + Math.random() * 18,
+                            feeder: makeFeeder(),
+                            lines: [],
+                        };
+                        for (let row = 0; row < rows; row += 1) {
+                            const line = makeLine(pane.feeder(), pane);
+                            line.y = pane.top + row * LINE_H - pane.offset;
+                            pane.lines.push(line);
+                        }
+                        panes.push(pane);
+                    }
+                }
+
+                function resize() {
+                    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                    width = window.innerWidth;
+                    height = window.innerHeight;
+                    canvas.width = Math.max(1, Math.floor(width * dpr));
+                    canvas.height = Math.max(1, Math.floor(height * dpr));
+                    canvas.style.width = `${width}px`;
+                    canvas.style.height = `${height}px`;
+                    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                    ctx.font = FONT;
+                    widths.clear();
+                    build();
+                }
+
+                function advanceLines(dt) {
+                    const motion = reducedMotion ? 0 : dt;
+                    for (const pane of panes) {
+                        if (motion > 0) {
+                            pane.offset += pane.speed * motion;
+                            while (pane.offset >= LINE_H) {
+                                pane.offset -= LINE_H;
+                                const gone = pane.lines.shift();
+                                if (gone) gone.gone = true;
+                                pane.lines.push(
+                                    makeLine(pane.feeder(), pane),
+                                );
+                            }
+                        }
+                        for (let i = 0; i < pane.lines.length; i += 1) {
+                            pane.lines[i].y =
+                                pane.top + i * LINE_H - pane.offset;
+                        }
+                    }
+                }
+
+                function wakeNearby() {
+                    if (!pointer.active) return;
+                    for (const pane of panes) {
+                        if (
+                            pointer.x < pane.x - RADIUS ||
+                            pointer.x > pane.x + pane.width + RADIUS
+                        ) {
+                            continue;
+                        }
+                        for (const line of pane.lines) {
+                            if (
+                                line.y < pointer.y - RADIUS ||
+                                line.y > pointer.y + RADIUS
+                            ) {
+                                continue;
+                            }
+                            for (const cell of line.cells) {
+                                if (cell.active) continue;
+                                const x = pane.x + PANE_PAD_X + cell.x;
+                                const dx = x - pointer.x;
+                                const dy = line.y - pointer.y;
+                                if (Math.hypot(dx, dy) < RADIUS) {
+                                    cell.active = true;
+                                    line.activeCount += 1;
+                                    activeCells.push({ line, cell });
+                                }
+                            }
+                        }
+                    }
+                }
+
+                function stepParticles(dt) {
+                    const damp = Math.exp(-DAMPING * dt);
+                    const nextActive = [];
+                    for (const entry of activeCells) {
+                        const { line, cell } = entry;
+                        if (line.gone) continue;
+                        const pane = line.pane;
+                        const homeX = pane.x + PANE_PAD_X + cell.x;
+                        const homeY = line.y;
+                        let ax = -SPRING * cell.ox;
+                        let ay = -SPRING * cell.oy;
+
+                        if (pointer.active) {
+                            const dx = homeX + cell.ox - pointer.x;
+                            const dy = homeY + cell.oy - pointer.y;
+                            const dist = Math.hypot(dx, dy) || 1;
+                            if (dist < RADIUS) {
+                                const proximity = 1 - dist / RADIUS;
+                                const force = PUSH * proximity * proximity;
+                                ax +=
+                                    (dx / dist) * force -
+                                    (dy / dist) * force * 0.22;
+                                ay +=
+                                    (dy / dist) * force +
+                                    (dx / dist) * force * 0.22;
+                            }
+                        }
+
+                        cell.vx = (cell.vx + ax * dt) * damp;
+                        cell.vy = (cell.vy + ay * dt) * damp;
+                        cell.ox += cell.vx * dt;
+                        cell.oy += cell.vy * dt;
+
+                        const off = Math.hypot(cell.ox, cell.oy);
+                        if (off > MAX_OFFSET) {
+                            const scale = MAX_OFFSET / off;
+                            cell.ox *= scale;
+                            cell.oy *= scale;
+                        }
+
+                        if (
+                            off < 0.15 &&
+                            Math.hypot(cell.vx, cell.vy) < 0.15
+                        ) {
+                            cell.ox = 0;
+                            cell.oy = 0;
+                            cell.vx = 0;
+                            cell.vy = 0;
+                            cell.active = false;
+                            line.activeCount -= 1;
+                        } else {
+                            nextActive.push(entry);
+                        }
+                    }
+                    activeCells = nextActive;
+                }
+
+                function draw() {
+                    ctx.clearRect(0, 0, width, height);
+                    ctx.font = FONT;
+                    ctx.textAlign = "left";
+                    ctx.textBaseline = "middle";
+
+                    for (const pane of panes) {
+                        ctx.save();
+                        ctx.beginPath();
+                        ctx.rect(pane.x, 0, pane.width, height);
+                        ctx.clip();
+
+                        for (const line of pane.lines) {
+                            if (line.y < -LINE_H || line.y > height + LINE_H) {
+                                continue;
+                            }
+                            if (line.activeCount === 0) {
+                                if (!line.text) continue;
+                                ctx.globalAlpha = line.alpha;
+                                ctx.fillStyle = line.color;
+                                ctx.fillText(
+                                    line.text,
+                                    pane.x + PANE_PAD_X,
+                                    line.y,
+                                );
+                                continue;
+                            }
+                            ctx.fillStyle = line.color;
+                            for (const cell of line.cells) {
+                                const off = Math.hypot(cell.ox, cell.oy);
+                                const boost = Math.min(1, off / 60);
+                                ctx.globalAlpha = Math.min(
+                                    0.88,
+                                    line.alpha * (1 + boost * 2.4),
+                                );
+                                ctx.fillText(
+                                    cell.ch,
+                                    pane.x + PANE_PAD_X + cell.x + cell.ox,
+                                    line.y + cell.oy,
+                                );
+                            }
+                        }
+                        ctx.restore();
+                    }
+
+                    ctx.globalAlpha = 1;
+                    ctx.strokeStyle = "rgba(126, 231, 135, 0.10)";
+                    ctx.lineWidth = 1;
+                    for (let i = 1; i < panes.length; i += 1) {
+                        const x = Math.round(panes[i].x) + 0.5;
+                        ctx.beginPath();
+                        ctx.moveTo(x, 0);
+                        ctx.lineTo(x, height);
+                        ctx.stroke();
+                    }
+                }
+
+                function step(now) {
+                    const dt = Math.min((now - last) / 1000, 0.05);
+                    last = now;
+                    advanceLines(dt);
+                    wakeNearby();
+                    stepParticles(dt);
+                    draw();
+                    requestAnimationFrame(step);
+                }
+
+                window.addEventListener(
+                    "pointermove",
+                    (event) => {
+                        pointer.x = event.clientX;
+                        pointer.y = event.clientY;
+                        pointer.active = true;
+                    },
+                    { passive: true },
+                );
+                window.addEventListener("pointerleave", () => {
+                    pointer.active = false;
+                });
+                document.documentElement.addEventListener(
+                    "mouseleave",
+                    () => {
+                        pointer.active = false;
+                    },
+                );
+                window.addEventListener("blur", () => {
+                    pointer.active = false;
+                });
+                window.addEventListener("pointerup", (event) => {
+                    if (event.pointerType !== "mouse") {
+                        pointer.active = false;
+                    }
+                });
+                window.addEventListener("resize", resize);
+
+                resize();
+                requestAnimationFrame(step);
+            })();
+
         </script>
     </body>
 </html>
