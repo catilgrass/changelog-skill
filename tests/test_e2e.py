@@ -677,11 +677,18 @@ class ContentTests(unittest.TestCase):
         self.assertIn("needs: test", workflow)
         self.assertIn("deploy:", workflow)
 
-    def test_page_has_os_switch_and_no_usage(self) -> None:
+    def test_page_has_hero_and_horizontal_pager(self) -> None:
         page = read_text(ROOT / "index.html")
-        self.assertIn('id="os-tabs"', page)
-        self.assertIn('id="shell-tabs"', page)
+        self.assertIn('id="pager-track"', page)
+        self.assertIn('id="pager-viewport"', page)
+        self.assertIn('id="slide-install"', page)
+        self.assertIn('id="slide-agent"', page)
+        self.assertIn('id="lang-zh"', page)
+        self.assertIn('id="lang-en"', page)
+        self.assertIn('id="mode-tabs"', page)
+        self.assertIn("Click to copy", page)
         self.assertIn("Install the changelog-entry skill from", page)
+        self.assertIn("让 AI Agent 自动维护 changelog", page)
         self.assertNotIn("scripts/changelog.py get-version", page)
 
 
