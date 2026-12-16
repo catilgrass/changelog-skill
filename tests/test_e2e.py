@@ -439,9 +439,12 @@ class InstallerTests(unittest.TestCase):
             self.assertTrue((dest / "scripts" / "util.py").is_file())
             self.assertTrue((dest / "scripts" / "config.py").is_file())
             self.assertTrue((dest / "scripts" / "version.py").is_file())
+            self.assertTrue((dest / "LICENSE").is_file())
+            self.assertTrue((dest / "README.md").is_file())
+            self.assertEqual(read_text(dest / "LICENSE"), read_text(ROOT / "LICENSE"))
+            self.assertEqual(read_text(dest / "README.md"), read_text(ROOT / "README.md"))
             self.assertFalse((dest / "tests").exists())
             self.assertFalse((dest / "install.sh").exists())
-            self.assertFalse((dest / "README.md").exists())
 
             help_page = subprocess.run(
                 [sys.executable, str(dest / "scripts" / "changelog.py"), "--help"],
@@ -458,6 +461,8 @@ class InstallerTests(unittest.TestCase):
             (dest / "scripts" / "changelog.py").write_text("stale", encoding="utf-8")
             (dest / "scripts" / "config.py").write_text("# custom config\n", encoding="utf-8")
             (dest / "scripts" / "version.py").write_text("# custom version\n", encoding="utf-8")
+            (dest / "README.md").write_text("stale readme", encoding="utf-8")
+            (dest / "LICENSE").write_text("stale license", encoding="utf-8")
             update = subprocess.run(
                 ["sh", str(INSTALL_SH), "--yes"],
                 cwd=project,
@@ -475,6 +480,8 @@ class InstallerTests(unittest.TestCase):
             )
             self.assertEqual(read_text(dest / "scripts" / "config.py"), "# custom config\n")
             self.assertEqual(read_text(dest / "scripts" / "version.py"), "# custom version\n")
+            self.assertEqual(read_text(dest / "README.md"), read_text(ROOT / "README.md"))
+            self.assertEqual(read_text(dest / "LICENSE"), read_text(ROOT / "LICENSE"))
             self.assertIn("TEMPLATE NOTICE", read_text(dest / "SKILL.md"))
 
     def test_install_sh_update_keeps_notice_deleted(self) -> None:
@@ -582,7 +589,30 @@ class InstallerTests(unittest.TestCase):
             self.assertTrue((dest / "SKILL.md").is_file())
             self.assertTrue((dest / "scripts" / "changelog.py").is_file())
             self.assertTrue((dest / "scripts" / "config.py").is_file())
+            self.assertTrue((dest / "LICENSE").is_file())
+            self.assertTrue((dest / "README.md").is_file())
             self.assertFalse((dest / "tests").exists())
+
+            skill_path = dest / "SKILL.md"
+            installed = read_text(skill_path)
+            start = installed.index("<!-- TEMPLATE NOTICE")
+            end = installed.index("-->", start) + len("-->")
+            write_text(skill_path, installed[:start] + installed[end:])
+            (dest / "scripts" / "config.py").write_text("# custom config\n", encoding="utf-8")
+            (dest / "README.md").write_text("stale readme", encoding="utf-8")
+            update = subprocess.run(
+                command,
+                cwd=project,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                timeout=120,
+                check=False,
+            )
+            self.assertEqual(update.returncode, 0, update.stderr)
+            self.assertEqual(read_text(dest / "scripts" / "config.py"), "# custom config\n")
+            self.assertEqual(read_text(dest / "README.md"), read_text(ROOT / "README.md"))
+            self.assertNotIn("TEMPLATE NOTICE", read_text(skill_path))
 
 
 class ContentTests(unittest.TestCase):

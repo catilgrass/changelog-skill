@@ -129,6 +129,14 @@ try {
         Copy-Item -Path $file.FullName -Destination $target -Force
     }
 
+    $sourceRootDir = Split-Path -Parent $sourceRoot
+    foreach ($extra in @("LICENSE", "README.md")) {
+        $extraPath = Join-Path $sourceRootDir $extra
+        if (Test-Path $extraPath) {
+            Copy-Item -Path $extraPath -Destination (Join-Path $destination $extra) -Force
+        }
+    }
+
     if ($updating -and -not $oldNotice) {
         $installedSkill = Join-Path $destination "SKILL.md"
         if (Test-Path $installedSkill) {

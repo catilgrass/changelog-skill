@@ -153,6 +153,13 @@ mkdir -p "$destination"
     cp "$source_dir/$relative" "$target"
 done
 
+source_root=$(dirname -- "$source_dir")
+for extra in LICENSE README.md; do
+    if [ -f "$source_root/$extra" ]; then
+        cp "$source_root/$extra" "$destination/$extra"
+    fi
+done
+
 strip_notice() {
     awk '
         /^<!-- TEMPLATE NOTICE/ { skipping = 1; next }
