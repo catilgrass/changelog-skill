@@ -688,7 +688,7 @@ class ContentTests(unittest.TestCase):
         self.assertIn('id="mode-tabs"', page)
         self.assertIn("Click to copy", page)
         self.assertIn("Install the changelog-entry skill from", page)
-        self.assertIn("让 AI Agent 自动维护 changelog", page)
+        self.assertIn("让 AI Agent 自动维护 CHANGELOG.md", page)
         self.assertNotIn("scripts/changelog.py get-version", page)
 
 
