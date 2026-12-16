@@ -441,6 +441,9 @@ class InstallerTests(unittest.TestCase):
             self.assertTrue((dest / "scripts" / "version.py").is_file())
             self.assertTrue((dest / "LICENSE").is_file())
             self.assertTrue((dest / "README.md").is_file())
+            self.assertTrue((dest / "scripts" / ".gitignore").is_file())
+            self.assertIn("__pycache__/", read_text(dest / "scripts" / ".gitignore"))
+            self.assertIn("*.pyc", read_text(dest / "scripts" / ".gitignore"))
             self.assertEqual(read_text(dest / "LICENSE"), read_text(ROOT / "LICENSE"))
             self.assertEqual(read_text(dest / "README.md"), read_text(ROOT / "README.md"))
             self.assertFalse((dest / "tests").exists())
@@ -591,6 +594,7 @@ class InstallerTests(unittest.TestCase):
             self.assertTrue((dest / "scripts" / "config.py").is_file())
             self.assertTrue((dest / "LICENSE").is_file())
             self.assertTrue((dest / "README.md").is_file())
+            self.assertTrue((dest / "scripts" / ".gitignore").is_file())
             self.assertFalse((dest / "tests").exists())
 
             skill_path = dest / "SKILL.md"

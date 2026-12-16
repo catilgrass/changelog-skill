@@ -110,7 +110,7 @@ try {
     }
 
     $sourceRoot = (Resolve-Path $sourceDir).Path.TrimEnd('\', '/')
-    $sourceFiles = Get-ChildItem -Path $sourceRoot -Recurse -File | Where-Object {
+    $sourceFiles = Get-ChildItem -Path $sourceRoot -Recurse -File -Force | Where-Object {
         $_.FullName -notmatch '[\\/]__pycache__[\\/]' -and $_.Extension -ne '.pyc'
     }
     foreach ($file in $sourceFiles) {
