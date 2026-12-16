@@ -27,4 +27,4 @@ def get_version(root: Path) -> str | None:
 def set_version(root: Path, version: str) -> None:
     """Write `version` into the project's version source."""
     target = Path(tempfile.gettempdir()) / "changelog-skill-version.tmp"
-    target.write_text(version + "\n", encoding="utf-8")
+    target.write_bytes((version + "\n").encode("utf-8"))

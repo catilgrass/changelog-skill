@@ -14,6 +14,7 @@ SKILL_DIR = ROOT / "skill"
 SCRIPT = SKILL_DIR / "scripts" / "changelog.py"
 INSTALL_SH = ROOT / "install.sh"
 INSTALL_PS1 = ROOT / "install.ps1"
+POWERSHELL = shutil.which("pwsh") or shutil.which("powershell")
 
 DRAFT_OK = """---
 summary: Fix the blocking read in sync
@@ -46,7 +47,7 @@ def get_version(root: Path):
 
 
 def set_version(root: Path, version: str) -> None:
-    (root / "VERSION").write_text(version + "\\n", encoding="utf-8")
+    (root / "VERSION").write_bytes((version + "\\n").encode("utf-8"))
 """
 
 
@@ -559,12 +560,16 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("unknown argument", result.stderr)
 
-    @unittest.skipUnless(shutil.which("pwsh"), "pwsh is not installed")
+    @unittest.skipUnless(POWERSHELL, "PowerShell is not installed")
     def test_install_ps1_installs_into_cwd(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             project = Path(tmp)
+            command = [POWERSHELL, "-NoProfile"]
+            if Path(POWERSHELL).name.lower().startswith("powershell"):
+                command += ["-ExecutionPolicy", "Bypass"]
+            command += ["-File", str(INSTALL_PS1), "-Yes"]
             result = subprocess.run(
-                ["pwsh", "-NoProfile", "-File", str(INSTALL_PS1), "-Yes"],
+                command,
                 cwd=project,
                 capture_output=True,
                 text=True,
@@ -576,6 +581,7 @@ class InstallerTests(unittest.TestCase):
             dest = project / ".agents" / "skills" / "changelog-entry"
             self.assertTrue((dest / "SKILL.md").is_file())
             self.assertTrue((dest / "scripts" / "changelog.py").is_file())
+            self.assertTrue((dest / "scripts" / "config.py").is_file())
             self.assertFalse((dest / "tests").exists())
 
 
@@ -633,6 +639,7 @@ class ContentTests(unittest.TestCase):
     def test_workflow_gates_deploy_on_tests(self) -> None:
         workflow = read_text(ROOT / ".github" / "workflows" / "pages.yml")
         self.assertIn("unittest", workflow)
+        self.assertIn("windows-latest", workflow)
         self.assertIn("needs: test", workflow)
         self.assertIn("deploy:", workflow)
 
