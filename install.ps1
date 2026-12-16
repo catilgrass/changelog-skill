@@ -111,11 +111,12 @@ try {
 
     $sourceRoot = (Resolve-Path $sourceDir).Path.TrimEnd('\', '/')
     $sourceFiles = Get-ChildItem -Path $sourceRoot -Recurse -File | Where-Object {
-        $_.FullName -notmatch '\\__pycache__\\' -and $_.Extension -ne '.pyc'
+        $_.FullName -notmatch '[\\/]__pycache__[\\/]' -and $_.Extension -ne '.pyc'
     }
     foreach ($file in $sourceFiles) {
         $relative = $file.FullName.Substring($sourceRoot.Length).TrimStart('\', '/')
-        if ($updating -and ($relative -eq 'scripts\config.py' -or $relative -eq 'scripts\version.py')) {
+        $normalized = $relative -replace '\\', '/'
+        if ($updating -and ($normalized -eq 'scripts/config.py' -or $normalized -eq 'scripts/version.py')) {
             $existing = Join-Path $destination $relative
             if (Test-Path $existing) {
                 continue
