@@ -27,7 +27,7 @@ iwr -useb https://catilgrass.github.io/changelog-skill/install.ps1 | iex
 Copy this sentence to your agent:
 
 ```text
-Install the changelog-entry skill from https://github.com/catilgrass/changelog-skill into this project first, then stop and ask me for the version source and changelog file names instead of investigating on your own; wire scripts/config.py and scripts/version.py with my answers and delete the template notice in SKILL.md.
+Install the `changelog-entry skill` from https://github.com/catilgrass/changelog-skill into the current project, then stop and ask me directly for the version source and confirm the file names, and wire scripts/config.py and scripts/version.py according to my answers, and delete the Template Notice in SKILL.md.
 ```
 
 ## Usage
