@@ -268,8 +268,10 @@
             .term-left {
                 display: flex;
                 align-items: center;
+                justify-content: space-between;
                 gap: 18px;
                 flex-wrap: wrap;
+                width: 100%;
             }
 
             .term-path {
@@ -969,153 +971,153 @@
                 if (!ctx) return;
 
                 const SNIPPETS = [
- [
-  "diff --git a/core/src/program.rs b/core/src/program.rs",
-  "index 1b9c9975..3a085e23 100644",
-  "--- a/core/src/program.rs",
-  "+++ b/core/src/program.rs",
-  "@@ -142,6 +157,47 @@ where",
-  "+    /// Emits one inline render record according to the current stream state.",
-  "+    ///",
-  "+    /// In `Direct` mode the record is written and flushed immediately. In",
-  "+    /// `Capture` mode it is stored for `take_captured_records`.",
-  "+    pub(crate) fn emit_rendered_record(&self, record: RenderedRecord) {",
-  "+        #[cfg(feature = \"structural_renderer\")]",
-  "+        self.render_stream_used.store(true, Ordering::Relaxed);",
-  "+",
-  "+        let mut state = self",
-  "+            .render_stream",
-  "+            .lock()",
-  "+            .unwrap_or_else(std::sync::PoisonError::into_inner);",
-  "+",
-  "+        match &mut *state {",
-  "+            RenderStreamState::Direct { enabled: true } => {",
-  "+                crate::renderer::stream::write_rendered_record(&record);",
-  "+            }",
-  "+            RenderStreamState::Direct { enabled: false } => {}",
-  "+            RenderStreamState::Capture(records) => records.push(record),",
-  "+        }",
-  "+    }"
- ],
- [
-  "diff --git a/changelog/src/document.rs b/changelog/src/document.rs",
-  "index 51eadea0..8a56709d 100644",
-  "--- a/changelog/src/document.rs",
-  "+++ b/changelog/src/document.rs",
-  "@@ -384,6 +435,35 @@ impl Document {",
-  "+    /// Merges duplicate version and category sections and puts every entry in its written order.",
-  "+    ///",
-  "+    /// A merge or rebase conflict can copy both sides of a change into the file, leaving the same",
-  "+    /// version heading or category heading twice and two entries numbered alike.",
-  "+    pub fn normalize(&mut self) {",
-  "+        let mut versions: Vec<Version> = Vec::with_capacity(self.versions.len());",
-  "+",
-  "+        for version in self.versions.drain(..) {",
-  "+            if let Some(existing) = versions.iter_mut().find(|current| {",
-  "+                current.version == version.version && current.status == version.status",
-  "+            }) {",
-  "+                existing.body.extend(version.body);",
-  "+            } else {",
-  "+                versions.push(version);",
-  "+            }",
-  "+        }",
-  "+",
-  "+        for version in &mut versions {",
-  "+            let mut body = VersionBody::parse(&version.body, version.level);",
-  "+            body.merge_categories();",
-  "+            body.sort();",
-  "+            version.body = body.render().lines().map(str::to_owned).collect();",
-  "+        }",
-  "+",
-  "+        self.versions = versions;",
-  "+    }"
- ],
- [
-  "diff --git a/src/write/bring.rs b/src/write/bring.rs",
-  "index f48f1a56..656dd561 100644",
-  "--- a/src/write/bring.rs",
-  "+++ b/src/write/bring.rs",
-  "@@ -1630,13 +1631,14 @@ pub fn resolve(",
-  "     let mut landings = BTreeSet::new();",
-  " ",
-  "     for Wanted { id, data, path, .. } in matched {",
-  "-        // What is to come in is something this Layout does not hold.",
-  "-        if layout.entry(id).is_some() {",
-  "+        let inside = inside_tree(root, &path);",
-  "+",
-  "+        // A landing inside a tree is that tree's business: a Uuid may sit at a Layout path and in a",
-  "+        // tree at once, so only a Layout-level landing asks whether the Layout already holds it.",
-  "+        if inside.is_none() && layout.entry(id).is_some() {",
-  "             return Err(Refusal::Known(id.to_string()));",
-  "         }",
-  " ",
-  "-        let inside = inside_tree(root, &path);",
-  "-",
-  "         // A place cannot pin the tree that holds it, or a tree above that one: the version it pins",
-  "         // would name the structure that names the place, and go on naming it without end."
- ],
- [
-  "diff --git a/src/osc94/guard.rs b/src/osc94/guard.rs",
-  "index d17f483f..352fd40d 100644",
-  "--- a/src/osc94/guard.rs",
-  "+++ b/src/osc94/guard.rs",
-  "@@ -198,6 +198,8 @@ impl OSC94Guard {",
-  " ",
-  " impl Drop for OSC94Guard {",
-  "     fn drop(&mut self) {",
-  "-        OSC94State::Clean.send();",
-  "+        if self.is_support {",
-  "+            OSC94State::Clean.send();",
-  "+        }",
-  "     }",
-  " }"
- ],
- [
-  "diff --git a/core/src/constants/picker.rs b/core/src/constants/picker.rs",
-  "index 77e4dd28..a7b0c1cb 100644",
-  "--- a/core/src/constants/picker.rs",
-  "+++ b/core/src/constants/picker.rs",
-  "@@ -1,135 +1,74 @@",
-  " use arg_picker::{PickerArg, value::Flag};",
-  "-use std::marker::PhantomData;",
-  " ",
-  " /// Help flag: display usage information.",
-  " /// - `full`: `[\"help\"]`",
-  " /// - `short`: `'h'`",
-  "-pub const HELP_FLAG: PickerArg<Flag> = PickerArg::<Flag> {",
-  "-    full: &[\"help\"],",
-  "-    short: Some('h'),",
-  "-    positional: false,",
-  "-    internal_type: PhantomData,",
-  "-};",
-  "+pub const HELP_FLAG: PickerArg<Flag> = PickerArg::<Flag>::new(&[\"help\"], Some('h'), false);"
- ],
- [
-  "diff --git a/core/src/program/collection.rs b/core/src/program/collection.rs",
-  "index 56ccd1e6..d80bf6bd 100644",
-  "--- a/core/src/program/collection.rs",
-  "+++ b/core/src/program/collection.rs",
-  "@@ -106,4 +106,34 @@ pub trait ProgramCollect {",
-  "+    /// Renders one value as a single structural stream record.",
-  "+    ///",
-  "+    /// This is the streaming counterpart of",
-  "+    /// [`structural_render`](Self::structural_render): it appends one framed",
-  "+    /// record (JSONL, pretty JSON record, YAML document, etc.) instead of a",
-  "+    /// complete single document.",
-  "+    ///",
-  "+    /// # Errors",
-  "+    ///",
-  "+    /// Returns `Err(StructuralRendererSerializeError)` if serialization fails.",
-  "+    #[cfg(feature = \"structural_renderer\")]",
-  "+    fn structural_render_stream(",
-  "+        any: &AnyOutput<Self::Enum>,",
-  "+        setting: &StructuralRendererSetting,",
-  "+    ) -> Result<RenderResult, StructuralRendererSerializeError> {",
-  "+        let _ = (any, setting);",
-  "+        Ok(RenderResult::default())",
-  "+    }"
- ]
-];
+                    [
+                        "diff --git a/core/src/program.rs b/core/src/program.rs",
+                        "index 1b9c9975..3a085e23 100644",
+                        "--- a/core/src/program.rs",
+                        "+++ b/core/src/program.rs",
+                        "@@ -142,6 +157,47 @@ where",
+                        "+    /// Emits one inline render record according to the current stream state.",
+                        "+    ///",
+                        "+    /// In `Direct` mode the record is written and flushed immediately. In",
+                        "+    /// `Capture` mode it is stored for `take_captured_records`.",
+                        "+    pub(crate) fn emit_rendered_record(&self, record: RenderedRecord) {",
+                        '+        #[cfg(feature = "structural_renderer")]',
+                        "+        self.render_stream_used.store(true, Ordering::Relaxed);",
+                        "+",
+                        "+        let mut state = self",
+                        "+            .render_stream",
+                        "+            .lock()",
+                        "+            .unwrap_or_else(std::sync::PoisonError::into_inner);",
+                        "+",
+                        "+        match &mut *state {",
+                        "+            RenderStreamState::Direct { enabled: true } => {",
+                        "+                crate::renderer::stream::write_rendered_record(&record);",
+                        "+            }",
+                        "+            RenderStreamState::Direct { enabled: false } => {}",
+                        "+            RenderStreamState::Capture(records) => records.push(record),",
+                        "+        }",
+                        "+    }",
+                    ],
+                    [
+                        "diff --git a/changelog/src/document.rs b/changelog/src/document.rs",
+                        "index 51eadea0..8a56709d 100644",
+                        "--- a/changelog/src/document.rs",
+                        "+++ b/changelog/src/document.rs",
+                        "@@ -384,6 +435,35 @@ impl Document {",
+                        "+    /// Merges duplicate version and category sections and puts every entry in its written order.",
+                        "+    ///",
+                        "+    /// A merge or rebase conflict can copy both sides of a change into the file, leaving the same",
+                        "+    /// version heading or category heading twice and two entries numbered alike.",
+                        "+    pub fn normalize(&mut self) {",
+                        "+        let mut versions: Vec<Version> = Vec::with_capacity(self.versions.len());",
+                        "+",
+                        "+        for version in self.versions.drain(..) {",
+                        "+            if let Some(existing) = versions.iter_mut().find(|current| {",
+                        "+                current.version == version.version && current.status == version.status",
+                        "+            }) {",
+                        "+                existing.body.extend(version.body);",
+                        "+            } else {",
+                        "+                versions.push(version);",
+                        "+            }",
+                        "+        }",
+                        "+",
+                        "+        for version in &mut versions {",
+                        "+            let mut body = VersionBody::parse(&version.body, version.level);",
+                        "+            body.merge_categories();",
+                        "+            body.sort();",
+                        "+            version.body = body.render().lines().map(str::to_owned).collect();",
+                        "+        }",
+                        "+",
+                        "+        self.versions = versions;",
+                        "+    }",
+                    ],
+                    [
+                        "diff --git a/src/write/bring.rs b/src/write/bring.rs",
+                        "index f48f1a56..656dd561 100644",
+                        "--- a/src/write/bring.rs",
+                        "+++ b/src/write/bring.rs",
+                        "@@ -1630,13 +1631,14 @@ pub fn resolve(",
+                        "     let mut landings = BTreeSet::new();",
+                        " ",
+                        "     for Wanted { id, data, path, .. } in matched {",
+                        "-        // What is to come in is something this Layout does not hold.",
+                        "-        if layout.entry(id).is_some() {",
+                        "+        let inside = inside_tree(root, &path);",
+                        "+",
+                        "+        // A landing inside a tree is that tree's business: a Uuid may sit at a Layout path and in a",
+                        "+        // tree at once, so only a Layout-level landing asks whether the Layout already holds it.",
+                        "+        if inside.is_none() && layout.entry(id).is_some() {",
+                        "             return Err(Refusal::Known(id.to_string()));",
+                        "         }",
+                        " ",
+                        "-        let inside = inside_tree(root, &path);",
+                        "-",
+                        "         // A place cannot pin the tree that holds it, or a tree above that one: the version it pins",
+                        "         // would name the structure that names the place, and go on naming it without end.",
+                    ],
+                    [
+                        "diff --git a/src/osc94/guard.rs b/src/osc94/guard.rs",
+                        "index d17f483f..352fd40d 100644",
+                        "--- a/src/osc94/guard.rs",
+                        "+++ b/src/osc94/guard.rs",
+                        "@@ -198,6 +198,8 @@ impl OSC94Guard {",
+                        " ",
+                        " impl Drop for OSC94Guard {",
+                        "     fn drop(&mut self) {",
+                        "-        OSC94State::Clean.send();",
+                        "+        if self.is_support {",
+                        "+            OSC94State::Clean.send();",
+                        "+        }",
+                        "     }",
+                        " }",
+                    ],
+                    [
+                        "diff --git a/core/src/constants/picker.rs b/core/src/constants/picker.rs",
+                        "index 77e4dd28..a7b0c1cb 100644",
+                        "--- a/core/src/constants/picker.rs",
+                        "+++ b/core/src/constants/picker.rs",
+                        "@@ -1,135 +1,74 @@",
+                        " use arg_picker::{PickerArg, value::Flag};",
+                        "-use std::marker::PhantomData;",
+                        " ",
+                        " /// Help flag: display usage information.",
+                        ' /// - `full`: `["help"]`',
+                        " /// - `short`: `'h'`",
+                        "-pub const HELP_FLAG: PickerArg<Flag> = PickerArg::<Flag> {",
+                        '-    full: &["help"],',
+                        "-    short: Some('h'),",
+                        "-    positional: false,",
+                        "-    internal_type: PhantomData,",
+                        "-};",
+                        "+pub const HELP_FLAG: PickerArg<Flag> = PickerArg::<Flag>::new(&[\"help\"], Some('h'), false);",
+                    ],
+                    [
+                        "diff --git a/core/src/program/collection.rs b/core/src/program/collection.rs",
+                        "index 56ccd1e6..d80bf6bd 100644",
+                        "--- a/core/src/program/collection.rs",
+                        "+++ b/core/src/program/collection.rs",
+                        "@@ -106,4 +106,34 @@ pub trait ProgramCollect {",
+                        "+    /// Renders one value as a single structural stream record.",
+                        "+    ///",
+                        "+    /// This is the streaming counterpart of",
+                        "+    /// [`structural_render`](Self::structural_render): it appends one framed",
+                        "+    /// record (JSONL, pretty JSON record, YAML document, etc.) instead of a",
+                        "+    /// complete single document.",
+                        "+    ///",
+                        "+    /// # Errors",
+                        "+    ///",
+                        "+    /// Returns `Err(StructuralRendererSerializeError)` if serialization fails.",
+                        '+    #[cfg(feature = "structural_renderer")]',
+                        "+    fn structural_render_stream(",
+                        "+        any: &AnyOutput<Self::Enum>,",
+                        "+        setting: &StructuralRendererSetting,",
+                        "+    ) -> Result<RenderResult, StructuralRendererSerializeError> {",
+                        "+        let _ = (any, setting);",
+                        "+        Ok(RenderResult::default())",
+                        "+    }",
+                    ],
+                ];
 
                 const FONT =
                     '500 11px system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
@@ -1286,9 +1288,7 @@
                                 pane.offset -= LINE_H;
                                 const gone = pane.lines.shift();
                                 if (gone) gone.gone = true;
-                                pane.lines.push(
-                                    makeLine(pane.feeder(), pane),
-                                );
+                                pane.lines.push(makeLine(pane.feeder(), pane));
                             }
                         }
                         for (let i = 0; i < pane.lines.length; i += 1) {
@@ -1369,10 +1369,7 @@
                             cell.oy *= scale;
                         }
 
-                        if (
-                            off < 0.15 &&
-                            Math.hypot(cell.vx, cell.vy) < 0.15
-                        ) {
+                        if (off < 0.15 && Math.hypot(cell.vx, cell.vy) < 0.15) {
                             cell.ox = 0;
                             cell.oy = 0;
                             cell.vx = 0;
@@ -1465,12 +1462,9 @@
                 window.addEventListener("pointerleave", () => {
                     pointer.active = false;
                 });
-                document.documentElement.addEventListener(
-                    "mouseleave",
-                    () => {
-                        pointer.active = false;
-                    },
-                );
+                document.documentElement.addEventListener("mouseleave", () => {
+                    pointer.active = false;
+                });
                 window.addEventListener("blur", () => {
                     pointer.active = false;
                 });
@@ -1484,7 +1478,6 @@
                 resize();
                 requestAnimationFrame(step);
             })();
-
         </script>
     </body>
 </html>
