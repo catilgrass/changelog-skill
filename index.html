@@ -77,6 +77,9 @@
                 justify-content: space-between;
                 gap: 16px;
                 padding: 16px 24px;
+                text-shadow:
+                    0 0 12px var(--bg),
+                    0 0 24px var(--bg);
                 background: linear-gradient(
                     180deg,
                     rgba(11, 14, 12, 0.96),
@@ -131,9 +134,49 @@
                 pointer-events: none;
             }
 
+            .cursor-glow {
+                position: fixed;
+                top: 0;
+                left: 0;
+                z-index: 1;
+                width: 360px;
+                height: 360px;
+                border-radius: 50%;
+                background: radial-gradient(
+                    circle,
+                    rgba(190, 255, 200, 0.32) 0%,
+                    rgba(126, 231, 135, 0.14) 22%,
+                    rgba(126, 231, 135, 0.05) 44%,
+                    transparent 68%
+                );
+                mix-blend-mode: screen;
+                opacity: 0;
+                pointer-events: none;
+                transform: translate3d(-999px, -999px, 0) translate(-50%, -50%);
+                transition: opacity 0.25s ease;
+                will-change: transform;
+            }
+
+            .cursor-glow::before {
+                content: "";
+                position: absolute;
+                top: 50%;
+                left: 50%;
+                width: 10px;
+                height: 10px;
+                border-radius: 50%;
+                background: rgba(190, 255, 200, 0.55);
+                filter: blur(2px);
+                transform: translate(-50%, -50%);
+            }
+
+            .cursor-glow.visible {
+                opacity: 1;
+            }
+
             .landing {
                 position: relative;
-                z-index: 1;
+                z-index: 2;
                 min-height: 100vh;
                 min-height: 100svh;
                 display: flex;
@@ -142,6 +185,10 @@
                 justify-content: center;
                 gap: clamp(34px, 6vh, 60px);
                 padding: 88px 20px 28px;
+                text-shadow:
+                    0 0 14px var(--bg),
+                    0 0 30px var(--bg),
+                    0 2px 6px var(--bg);
             }
 
             .hero {
@@ -188,13 +235,17 @@
             }
 
             .btn {
-                background: transparent;
+                background: var(--bg);
                 border: 1px solid var(--border);
                 border-radius: 6px;
                 padding: 13px 22px;
                 font-size: 19.5px;
                 color: var(--text);
                 cursor: pointer;
+                box-shadow:
+                    0 0 0 4px var(--bg),
+                    0 0 28px 12px var(--bg),
+                    0 16px 40px 6px rgba(0, 0, 0, 0.55);
                 transition:
                     border-color 0.15s ease,
                     color 0.15s ease,
@@ -204,13 +255,13 @@
             .btn:hover {
                 border-color: var(--accent-dim);
                 color: var(--accent);
-                background: rgba(46, 160, 67, 0.08);
+                background: #111a14;
             }
 
             .btn.active {
                 border-color: var(--accent-dim);
                 color: var(--accent);
-                background: rgba(46, 160, 67, 0.08);
+                background: #111a14;
             }
 
             .pager {
@@ -478,7 +529,13 @@
                 background: #1b211c;
                 color: var(--text);
                 font-size: 12px;
-                box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+                box-shadow:
+                    0 0 0 4px var(--bg),
+                    0 0 24px 10px var(--bg),
+                    0 10px 30px rgba(0, 0, 0, 0.5);
+                text-shadow:
+                    0 0 10px var(--bg),
+                    0 0 20px var(--bg);
                 opacity: 0;
                 pointer-events: none;
                 transform: translate(-50%, 16px);
@@ -596,6 +653,7 @@
     </head>
     <body>
         <canvas class="diff-rain" id="diff-rain" aria-hidden="true"></canvas>
+        <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div>
         <header class="topbar">
             <span class="top-title">changelog-entry/SKILL.md</span>
             <nav class="langs" aria-label="Language">
@@ -1477,6 +1535,23 @@
 
                 resize();
                 requestAnimationFrame(step);
+            })();
+
+            (() => {
+                const glow = document.getElementById("cursor-glow");
+                if (!glow) return;
+                const move = (event) => {
+                    glow.style.transform = `translate3d(${event.clientX}px, ${event.clientY}px, 0) translate(-50%, -50%)`;
+                    glow.classList.add("visible");
+                };
+                const hide = () => glow.classList.remove("visible");
+                window.addEventListener("pointermove", move, { passive: true });
+                window.addEventListener("pointerleave", hide);
+                document.documentElement.addEventListener("mouseleave", hide);
+                window.addEventListener("blur", hide);
+                window.addEventListener("pointerup", (event) => {
+                    if (event.pointerType !== "mouse") hide();
+                });
             })();
         </script>
     </body>
