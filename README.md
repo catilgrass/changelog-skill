@@ -27,7 +27,7 @@ iwr -useb https://catilgrass.github.io/changelog-skill/install.ps1 | iex
 Copy this sentence to your agent:
 
 ```text
-Install the `changelog-entry skill` from https://github.com/catilgrass/changelog-skill into the current project, then stop and ask me directly for the user group the changelog is written for, the changelog style (default or Keep a Changelog), the version source and the file names, write the user group into the `# Users` section at the top of SKILL.md, keep only the backend for the chosen style, wire scripts/config.py and scripts/version.py according to my answers, and delete the Template Notice in SKILL.md.
+Install the SKILL from https://github.com/catilgrass/changelog-skill, then load it and ask me for the version source, file paths, target user group, style and other setup information, and complete the deployment.
 ```
 
 ## Usage

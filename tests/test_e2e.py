@@ -1033,10 +1033,9 @@ class ContentTests(unittest.TestCase):
         self.assertIn(
             'href="https://github.com/catilgrass/changelog-skill"', page
         )
-        self.assertIn("changelog-entry skill", page)
-        self.assertIn("随后停下直接问我 changelog 的用户群体", page)
-        self.assertIn("# Users", page)
-        self.assertIn("只保留所选风格的后端", page)
+        self.assertIn("Install the SKILL from https://github.com/catilgrass/changelog-skill", page)
+        self.assertIn("随后加载它并向我确定版本来源、文件路径、目标用户群体、风格等信息，并完成部署", page)
+        self.assertIn("目标用户群体", page)
         self.assertIn("让 AI Agent 自动维护 CHANGELOG.md", page)
         self.assertNotIn("scripts/changelog.py get-version", page)
 
