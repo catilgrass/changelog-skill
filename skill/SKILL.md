@@ -1,6 +1,6 @@
 ---
 name: changelog-entry
-description: Record a change to the project's shipped content in the project's changelog with the bundled `scripts/changelog.py`, and decide whether the current version already covers it. The remaining `scripts/cl-*.py` backend picks the style, either `cl-default.py` with `CHANGELOG-DETAILS.md` and a generated `CHANGELOG.md`, or `cl-kac.py` with one `CHANGELOG.md` in Keep a Changelog format. Use after finishing a change to shipped code, or when the user asks for a changelog entry, a release note, or how to fill `__CHANGELOG_DRAFT.md`. Do not use for tooling, docs-only, comment-only, formatting-only or test-only changes.
+description: Use when recording a change to the project's shipped content in its changelog, when the user asks for a changelog entry or release note, or when filling `__CHANGELOG_DRAFT.md`. Do not use for tooling, docs, comments, formatting or tests only.
 ---
 
 # Users
