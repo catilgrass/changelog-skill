@@ -110,6 +110,17 @@ try {
     }
 
     $sourceRoot = (Resolve-Path $sourceDir).Path.TrimEnd('\', '/')
+    $sourceScripts = Join-Path $sourceRoot 'scripts'
+    $sourceBackends = @(Get-ChildItem -Path $sourceScripts -Filter 'cl-*.py' -File -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+    $keptBackend = $null
+    if ($updating) {
+        $present = @($sourceBackends | Where-Object {
+            Test-Path (Join-Path (Join-Path $destination 'scripts') $_)
+        })
+        if ($present.Count -eq 1) {
+            $keptBackend = $present[0]
+        }
+    }
     $sourceFiles = Get-ChildItem -Path $sourceRoot -Recurse -File -Force | Where-Object {
         $_.FullName -notmatch '[\\/]__pycache__[\\/]' -and $_.Extension -ne '.pyc'
     }
@@ -121,6 +132,9 @@ try {
             if (Test-Path $existing) {
                 continue
             }
+        }
+        if ($updating -and $keptBackend -and $normalized -match '^scripts/cl-.*\.py$' -and $normalized -ne "scripts/$keptBackend") {
+            continue
         }
         $target = Join-Path $destination $relative
         $parent = Split-Path -Parent $target
@@ -153,7 +167,7 @@ try {
     } else {
         Write-Host "Installed changelog-entry to $destination"
     }
-    Write-Host "Next: edit $destination\scripts\version.py and $destination\scripts\config.py as the user confirms,"
+    Write-Host "Next: keep one scripts/cl-*.py backend (delete the other), edit $destination\scripts\version.py and $destination\scripts\config.py as the user confirms,"
     Write-Host "then delete the TEMPLATE NOTICE comment block in $destination\SKILL.md."
 } finally {
     if ($tempDir -and (Test-Path $tempDir)) {

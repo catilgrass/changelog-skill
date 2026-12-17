@@ -23,6 +23,21 @@ def rust_lines(text: str) -> list[str]:
     return lines
 
 
+def paragraphs(body: list[str]) -> list[str]:
+    result: list[str] = []
+    current: list[str] = []
+    for line in body:
+        if not line.strip():
+            if current:
+                result.append("\n".join(current))
+                current = []
+        else:
+            current.append(line)
+    if current:
+        result.append("\n".join(current))
+    return result
+
+
 def read_file(path: Path, *, missing_ok: bool) -> str:
     try:
         return path.read_bytes().decode("utf-8")

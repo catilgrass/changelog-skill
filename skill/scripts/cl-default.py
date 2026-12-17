@@ -1,13 +1,30 @@
-"""Document model for the changelog details and the generated summary."""
+"""Default changelog backend for the changelog-entry skill.
+
+It keeps a details file as the source and generates a summary from it: every
+version, category and numbered entry with its scopes, breaking flag and body.
+"""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from functools import cmp_to_key
+from pathlib import Path
 
 import config as skill_config
+from draft import draft_error, parse_scope_parts, parse_string_parts, read_fields, validate_scope
 from errors import ChangelogError
-from util import rust_lines
+from util import paragraphs, rust_lines
+
+SOURCE = skill_config.DETAILS
+SOURCE_BACKUP = skill_config.DETAILS_BACKUP
+SOURCE_REWRITE = skill_config.DETAILS_REWRITE
+SOURCE_MISSING = "the changelog details are missing"
+VIEW = skill_config.CHANGELOG
+VIEW_BACKUP = skill_config.BACKUP
+VIEW_REWRITE = skill_config.REWRITE
+REWRITTEN_FILES = (skill_config.DETAILS, skill_config.CHANGELOG)
+WRITE_NEEDS_VERSION = True
+ARCHIVE_NEEDS_VERSION = False
 
 CATEGORIES = ("bugfix", "optimized", "feature", "refactor")
 CATEGORY_HEADINGS = {
@@ -16,6 +33,39 @@ CATEGORY_HEADINGS = {
     "feature": "Feature",
     "refactor": "Refactor",
 }
+
+DRAFT_TEMPLATE = (
+    "---\n"
+    "# What changed, in one line.\n"
+    'summary: ""\n'
+    "# bugfix | optimized | feature | refactor\n"
+    "category: bugfix\n"
+    '# The scopes this touches, primary first: ["app", "cli", "sync"].\n'
+    "scope: []\n"
+    "# Whether this is an incompatible change.\n"
+    "breaking: false\n"
+    "---\n"
+    "\n"
+)
+
+
+def help_text() -> str:
+    return f"""Record what changed, and seal a version when it is released.
+USAGE: changelog.py <COMMAND> [ARGS...]
+
+COMMANDS:
+   set-version <VERSION>  Set the project version through scripts/version.py
+   get-version            Print the project version; exit 10 when it is absent
+   write-reset            Reset the draft at {skill_config.DRAFT}
+   write                  Merge the draft into {skill_config.DETAILS} and regenerate {skill_config.CHANGELOG}
+   render-summary         Regenerate {skill_config.CHANGELOG} from {skill_config.DETAILS}
+   solve-conflict         Repair merge or rebase conflict markers in the changelog and re-typeset it
+   archive                Date the newest Unreleased section, seal it and regenerate {skill_config.CHANGELOG}
+
+GLOBAL FLAGS:
+   --allow-dirty          Go on where a file a command rewrites has changes
+   -h, --help             Show this help
+"""
 
 
 @dataclass(frozen=True)
@@ -48,6 +98,51 @@ class Category:
         return CATEGORIES.index(self.key)
 
 
+def read_draft(path: Path) -> tuple[Category, Entry]:
+    values, body_lines = read_fields(path, {"summary", "category", "scope", "breaking"})
+    try:
+        summary_raw = parse_string_parts(values.get("summary", []))
+        category_raw = parse_string_parts(values.get("category", []))
+        breaking_raw = parse_string_parts(values.get("breaking", []))
+        scopes_raw = parse_scope_parts(values.get("scope", []))
+    except ValueError as error:
+        raise draft_error(path, str(error)) from error
+
+    summary = " ".join(summary_raw.split())
+    if not summary:
+        raise draft_error(path, "`summary` is empty; write what changed in one line")
+
+    if not category_raw.strip():
+        raise draft_error(path, "`category` is missing")
+    category = Category.from_draft(category_raw)
+
+    scopes = [scope.strip() for scope in scopes_raw]
+    for scope in scopes:
+        validate_scope(scope)
+
+    breaking_text = breaking_raw.strip().lower()
+    if breaking_text == "":
+        breaking = False
+    elif breaking_text == "true":
+        breaking = True
+    elif breaking_text == "false":
+        breaking = False
+    else:
+        raise draft_error(path, f"`breaking` is not a boolean: `{breaking_raw.strip()}`")
+
+    body_trimmed = "\n".join(body_lines).strip()
+    body = [line.rstrip() for line in rust_lines(body_trimmed)]
+
+    return category, Entry(
+        breaking=breaking,
+        scopes=scopes,
+        summary=summary,
+        body=body,
+        heading_level=0,
+        number=0,
+    )
+
+
 def slug(text: str) -> str:
     out: list[str] = []
     for character in text:
@@ -67,21 +162,6 @@ def compare_scopes(left: list[str], right: list[str]) -> int:
     if len(left) != len(right):
         return -1 if len(left) < len(right) else 1
     return 0
-
-
-def paragraphs(body: list[str]) -> list[str]:
-    result: list[str] = []
-    current: list[str] = []
-    for line in body:
-        if not line.strip():
-            if current:
-                result.append("\n".join(current))
-                current = []
-        else:
-            current.append(line)
-    if current:
-        result.append("\n".join(current))
-    return result
 
 
 BREAKING_MARKERS = (
@@ -568,13 +648,14 @@ class Document:
             return ""
         return "\n\n".join(blocks) + "\n"
 
-    def add_entry(self, version: str, category: Category, entry: Entry) -> None:
+    def add_entry(self, version: str, category: Category, entry: Entry) -> str:
         index = self.ensure_unreleased(version)
         level = self.versions[index].level
         body = VersionBody.parse(self.versions[index].body, level)
         body.add_entry(category, entry)
         body.sort()
         self.versions[index].body = rust_lines(body.render())
+        return f"{version} (Unreleased)"
 
     def ensure_unreleased(self, version: str) -> int:
         for index, current in enumerate(self.versions):
@@ -617,17 +698,29 @@ class Document:
             version.body = rust_lines(body.render())
         self.versions = versions
 
-    def archive_newest(self, date: str) -> str:
+    def archive_newest(self, date: str, version: str | None = None) -> str:
         index = next(
-            (i for i, version in enumerate(self.versions) if version.status == "Unreleased"),
+            (i for i, current in enumerate(self.versions) if current.status == "Unreleased"),
             None,
         )
         if index is None:
             raise ChangelogError(f"`{skill_config.DETAILS}` has no `(Unreleased)` section to archive")
-        version = self.versions[index].version
+        archived = self.versions[index].version
         level = self.versions[index].level
         body = VersionBody.parse(self.versions[index].body, level)
         body.sort()
         self.versions[index].body = rust_lines(body.render())
         self.versions[index].status = date
-        return version
+        return archived
+
+
+def parse(text: str) -> Document:
+    return Document.parse(text)
+
+
+def draft_template() -> str:
+    return DRAFT_TEMPLATE
+
+
+def render_view(document: Document, source_label: str) -> str:
+    return Document.parse(document.render()).render_summary(source_label)

@@ -7,18 +7,25 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPT = ROOT / "skill" / "scripts" / "changelog.py"
+SCRIPTS = ROOT / "skill" / "scripts"
+SCRIPT = SCRIPTS / "changelog.py"
+DEFAULT_BACKEND = SCRIPTS / "cl-default.py"
+KAC_BACKEND = SCRIPTS / "cl-kac.py"
+
+sys.path.insert(0, str(SCRIPTS))
 
 
-def load_changelog_module():
-    spec = importlib.util.spec_from_file_location("changelog_under_test", SCRIPT)
+def load_module(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
 
 
-mod = load_changelog_module()
+front = load_module("changelog_under_test", SCRIPT)
+mod = load_module("default_backend_under_test", DEFAULT_BACKEND)
+kac = load_module("kac_backend_under_test", KAC_BACKEND)
 Document = mod.Document
 Category = mod.Category
 Entry = mod.Entry
@@ -216,9 +223,111 @@ class SummaryTests(unittest.TestCase):
         )
 
 
+class KacDocumentTests(unittest.TestCase):
+    def test_an_entry_creates_header_unreleased_and_category(self) -> None:
+        doc = kac.Document.parse("")
+        doc.add_entry(None, kac.Category("added"), kac.Entry("Add a flag", []))
+        self.assertEqual(
+            doc.render(),
+            "# Changelog\n\n"
+            "All notable changes to this project will be documented in this file.\n\n"
+            "## [Unreleased]\n\n### Added\n\n- Add a flag\n",
+        )
+
+    def test_categories_are_rendered_in_keep_a_changelog_order(self) -> None:
+        doc = kac.Document.parse("## [Unreleased]\n\n### Fixed\n\n- Fix.\n")
+        doc.add_entry(None, kac.Category("added"), kac.Entry("Add.", []))
+        doc.add_entry(None, kac.Category("security"), kac.Entry("Secure.", []))
+        rendered = doc.render()
+        self.assertLess(rendered.index("### Added"), rendered.index("### Fixed"))
+        self.assertLess(rendered.index("### Fixed"), rendered.index("### Security"))
+
+    def test_body_is_rendered_indented_and_read_back(self) -> None:
+        doc = kac.Document.parse("")
+        doc.add_entry(
+            None,
+            kac.Category("fixed"),
+            kac.Entry("Fix it", ["The body.", "", "Second paragraph."]),
+        )
+        rendered = doc.render()
+        self.assertIn("- Fix it\n\n  The body.\n\n  Second paragraph.", rendered)
+        reparsed = kac.Document.parse(rendered)
+        body = kac.VersionBody.parse(reparsed.versions[0].body, 2)
+        entry = body.categories[0].entries[0]
+        self.assertEqual(entry.body, ["The body.", "", "Second paragraph."])
+        self.assertEqual(reparsed.render(), rendered)
+
+    def test_archive_renames_unreleased_to_version_and_date(self) -> None:
+        doc = kac.Document.parse("## [Unreleased]\n\n### Fixed\n\n- Fix.\n")
+        self.assertEqual(doc.archive_newest("2026-12-18", "0.2.0"), "0.2.0")
+        self.assertEqual(
+            doc.render(),
+            "## [0.2.0] - 2026-12-18\n\n### Fixed\n\n- Fix.\n",
+        )
+
+    def test_archive_refuses_missing_version_and_archived_version(self) -> None:
+        doc = kac.Document.parse("## [Unreleased]\n\n### Fixed\n\n- Fix.\n")
+        with self.assertRaises(kac.ChangelogError) as raised:
+            doc.archive_newest("2026-12-18", None)
+        self.assertIn("states no version", str(raised.exception))
+
+        text = (
+            "## [Unreleased]\n\n### Added\n\n- New.\n\n"
+            "## [0.2.0] - 2026-01-01\n\n### Added\n\n- Old.\n"
+        )
+        doc = kac.Document.parse(text)
+        with self.assertRaises(kac.ChangelogError) as raised:
+            doc.archive_newest("2026-12-18", "0.2.0")
+        self.assertIn("already archived", str(raised.exception))
+
+        doc = kac.Document.parse("## [0.1.0] - 2026-01-01\n")
+        with self.assertRaises(kac.ChangelogError) as raised:
+            doc.archive_newest("2026-12-18", "0.2.0")
+        self.assertIn("no `[Unreleased]` section", str(raised.exception))
+
+    def test_normalize_merges_sections_and_duplicate_entries(self) -> None:
+        text = (
+            "## [Unreleased]\n\n### Fixed\n\n- Same\n\n  Body one.\n\n"
+            "### Fixed\n\n- Same\n\n  Body two.\n\n### Added\n\n- New\n"
+        )
+        doc = kac.Document.parse(text)
+        doc.normalize()
+        self.assertEqual(
+            doc.render(),
+            "## [Unreleased]\n\n### Added\n\n- New\n\n### Fixed\n\n"
+            "- Same\n\n  Body one.\n\n  Body two.\n",
+        )
+
+    def test_trailing_link_definitions_are_preserved(self) -> None:
+        text = (
+            "# Changelog\n\n## [Unreleased]\n\n### Added\n\n- New.\n\n"
+            "## [0.1.0] - 2026-01-01\n\n### Added\n\n- Old.\n\n"
+            "[Unreleased]: https://example.com/compare/v0.1.0...HEAD\n"
+        )
+        doc = kac.Document.parse(text)
+        doc.add_entry(None, kac.Category("fixed"), kac.Entry("Fix.", []))
+        rendered = doc.render()
+        self.assertIn("- New.", rendered)
+        self.assertIn("- Fix.", rendered)
+        self.assertIn("[Unreleased]: https://example.com/compare/v0.1.0...HEAD", rendered)
+
+    def test_invalid_version_headings_are_not_versions(self) -> None:
+        for line in (
+            "## Unreleased",
+            "## [Unreleased] - 2026-01-01",
+            "## [1.0.0]",
+            "## [1.0.0] - soon",
+            "  ## [Unreleased]",
+        ):
+            with self.subTest(line=line):
+                self.assertIsNone(kac.version_heading(line))
+        self.assertEqual(kac.version_heading("## [Unreleased]"), (2, "Unreleased", "Unreleased"))
+        self.assertEqual(kac.version_heading("## [1.0.0] - 2026-01-02"), (2, "1.0.0", "2026-01-02"))
+
+
 class ConflictTests(unittest.TestCase):
     def test_text_without_conflicts_is_unchanged(self) -> None:
-        result = mod.resolve_conflicts("# Changelog\n\ntext\n")
+        result = front.resolve_conflicts("# Changelog\n\ntext\n")
         self.assertEqual(result.text, "# Changelog\n\ntext\n")
         self.assertEqual(result.conflicts, 0)
 
@@ -227,7 +336,7 @@ class ConflictTests(unittest.TestCase):
             "before\n<<<<<<< HEAD\n### 1. ours\nours body\n=======\n"
             "### 1. theirs\ntheirs body\n>>>>>>> branch\nafter\n"
         )
-        result = mod.resolve_conflicts(text)
+        result = front.resolve_conflicts(text)
         self.assertEqual(result.conflicts, 1)
         self.assertEqual(
             result.text,
@@ -236,7 +345,7 @@ class ConflictTests(unittest.TestCase):
 
     def test_diff3_base_is_discarded(self) -> None:
         text = "<<<<<<< HEAD\nours\n||||||| base\nbase\n=======\ntheirs\n>>>>>>> branch\n"
-        result = mod.resolve_conflicts(text)
+        result = front.resolve_conflicts(text)
         self.assertEqual(result.conflicts, 1)
         self.assertEqual(result.text, "ours\ntheirs\n")
 
@@ -245,7 +354,7 @@ class ConflictTests(unittest.TestCase):
             "<<<<<<< HEAD\na\n=======\nb\n>>>>>>> one\nmiddle\n"
             "<<<<<<< HEAD\nc\n=======\nd\n>>>>>>> two\n"
         )
-        result = mod.resolve_conflicts(text)
+        result = front.resolve_conflicts(text)
         self.assertEqual(result.conflicts, 2)
         self.assertEqual(result.text, "a\nb\nmiddle\nc\nd\n")
 
@@ -255,8 +364,8 @@ class ConflictTests(unittest.TestCase):
             "ours\n=======\ntheirs\n",
             "<<<<<<< HEAD\nours\n>>>>>>> branch\n",
         ):
-            with self.assertRaises(mod.ChangelogError):
-                mod.resolve_conflicts(bad)
+            with self.assertRaises(front.ChangelogError):
+                front.resolve_conflicts(bad)
 
 
 class DraftTests(unittest.TestCase):
@@ -319,6 +428,46 @@ class DraftTests(unittest.TestCase):
         self.assertTrue(parsed.breaking)
 
 
+class KacDraftTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._tmp.name)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def read(self, name: str, text: str):
+        path = self.tmp / name
+        path.write_text(text, encoding="utf-8")
+        return kac.read_draft(path)
+
+    def test_draft_states_summary_category_and_body(self) -> None:
+        category, parsed = self.read(
+            "stated.md",
+            "---\nsummary: Fix the blocking read\ncategory: fixed\n---\n\nThe body.\n",
+        )
+        self.assertEqual(category.heading, "Fixed")
+        self.assertEqual(parsed.summary, "Fix the blocking read")
+        self.assertEqual(parsed.body, ["The body."])
+
+    def test_folded_summary_becomes_one_line(self) -> None:
+        _, parsed = self.read("folded.md", "---\nsummary: first\n  second\ncategory: fixed\n---\n")
+        self.assertEqual(parsed.summary, "first second")
+
+    def test_invalid_drafts_are_refused(self) -> None:
+        cases = [
+            ("empty", ""),
+            ("summary", "---\ncategory: fixed\n---\n"),
+            ("category", "---\nsummary: S\ncategory: bugfix\n---\n"),
+            ("scope", '---\nsummary: S\ncategory: fixed\nscope: ["cli"]\n---\n'),
+            ("breaking", "---\nsummary: S\ncategory: fixed\nbreaking: true\n---\n"),
+        ]
+        for name, text in cases:
+            with self.subTest(name=name):
+                with self.assertRaises(kac.ChangelogError):
+                    self.read(f"{name}.md", text)
+
+
 class VersionValidationTests(unittest.TestCase):
     def test_valid_versions(self) -> None:
         for value in (
@@ -332,7 +481,7 @@ class VersionValidationTests(unittest.TestCase):
             "1.0.0-rc.1+build",
         ):
             with self.subTest(value=value):
-                mod.validate_version(value)
+                front.validate_version(value)
 
     def test_invalid_versions(self) -> None:
         for value in (
@@ -352,23 +501,23 @@ class VersionValidationTests(unittest.TestCase):
             "1.2.3-rc_1",
         ):
             with self.subTest(value=value):
-                with self.assertRaises(mod.ChangelogError):
-                    mod.validate_version(value)
+                with self.assertRaises(front.ChangelogError):
+                    front.validate_version(value)
 
 
 class GitChangedTests(unittest.TestCase):
     def test_porcelain_matching(self) -> None:
         rewritten = ["CHANGELOG.md", "CHANGELOG-DETAILS.md"]
-        self.assertEqual(mod.changed_lines("", rewritten), [])
-        self.assertEqual(mod.changed_lines(" M CHANGELOG.md\n", rewritten), [" M CHANGELOG.md"])
+        self.assertEqual(front.changed_lines("", rewritten), [])
+        self.assertEqual(front.changed_lines(" M CHANGELOG.md\n", rewritten), [" M CHANGELOG.md"])
         self.assertEqual(
-            mod.changed_lines("?? CHANGELOG-DETAILS.md\n", rewritten),
+            front.changed_lines("?? CHANGELOG-DETAILS.md\n", rewritten),
             ["?? CHANGELOG-DETAILS.md"],
         )
-        self.assertEqual(mod.changed_lines(" M README.md\n?? src/main.rs\n", rewritten), [])
-        self.assertEqual(mod.changed_lines(" M OLD-CHANGELOG.md\n", rewritten), [])
+        self.assertEqual(front.changed_lines(" M README.md\n?? src/main.rs\n", rewritten), [])
+        self.assertEqual(front.changed_lines(" M OLD-CHANGELOG.md\n", rewritten), [])
         self.assertEqual(
-            len(mod.changed_lines("R  CHANGELOG-DETAILS.md -> OLD.md\n", rewritten)),
+            len(front.changed_lines("R  CHANGELOG-DETAILS.md -> OLD.md\n", rewritten)),
             1,
         )
 

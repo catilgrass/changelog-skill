@@ -1,10 +1,9 @@
-"""Draft front matter and body parsing for the changelog editor."""
+"""Shared draft front matter and body parsing for the changelog backends."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from document import Category, Entry
 from errors import ChangelogError
 from util import rust_lines
 
@@ -150,7 +149,8 @@ def parse_scope_parts(parts: list[str]) -> list[str]:
     return [combined]
 
 
-def read_draft(path: Path) -> tuple[Category, Entry]:
+def read_fields(path: Path, known: set[str]) -> tuple[dict[str, list[str]], list[str]]:
+    """Read a draft file into its raw front-matter fields and body lines."""
     try:
         text = path.read_bytes().decode("utf-8")
     except FileNotFoundError as error:
@@ -197,7 +197,6 @@ def read_draft(path: Path) -> tuple[Category, Entry]:
         entries.append((key, [value.strip()]))
         current = len(entries) - 1
 
-    known = {"summary", "category", "scope", "breaking"}
     values: dict[str, list[str]] = {}
     for key, parts in entries:
         if key not in known:
@@ -205,45 +204,4 @@ def read_draft(path: Path) -> tuple[Category, Entry]:
         if key in values:
             raise draft_error(path, f"duplicate field `{key}`")
         values[key] = parts
-
-    try:
-        summary_raw = parse_string_parts(values.get("summary", []))
-        category_raw = parse_string_parts(values.get("category", []))
-        breaking_raw = parse_string_parts(values.get("breaking", []))
-        scopes_raw = parse_scope_parts(values.get("scope", []))
-    except ValueError as error:
-        raise draft_error(path, str(error)) from error
-
-    summary = " ".join(summary_raw.split())
-    if not summary:
-        raise draft_error(path, "`summary` is empty; write what changed in one line")
-
-    if not category_raw.strip():
-        raise draft_error(path, "`category` is missing")
-    category = Category.from_draft(category_raw)
-
-    scopes = [scope.strip() for scope in scopes_raw]
-    for scope in scopes:
-        validate_scope(scope)
-
-    breaking_text = breaking_raw.strip().lower()
-    if breaking_text == "":
-        breaking = False
-    elif breaking_text == "true":
-        breaking = True
-    elif breaking_text == "false":
-        breaking = False
-    else:
-        raise draft_error(path, f"`breaking` is not a boolean: `{breaking_raw.strip()}`")
-
-    body_trimmed = "\n".join(body_lines).strip()
-    body = [line.rstrip() for line in rust_lines(body_trimmed)]
-
-    return category, Entry(
-        breaking=breaking,
-        scopes=scopes,
-        summary=summary,
-        body=body,
-        heading_level=0,
-        number=0,
-    )
+    return values, body_lines

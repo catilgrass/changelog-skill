@@ -132,6 +132,24 @@ if [ "$updating" -eq 1 ] && [ "$assume_yes" -eq 0 ]; then
     esac
 fi
 
+source_backends=""
+for candidate in "$source_dir/scripts"/cl-*.py; do
+    [ -f "$candidate" ] || continue
+    source_backends="$source_backends $(basename -- "$candidate")"
+done
+kept_backend=""
+if [ "$updating" -eq 1 ]; then
+    for name in $source_backends; do
+        if [ -f "$destination/scripts/$name" ]; then
+            if [ -n "$kept_backend" ]; then
+                kept_backend=""
+                break
+            fi
+            kept_backend="$name"
+        fi
+    done
+fi
+
 mkdir -p "$destination"
 (
     cd "$source_dir"
@@ -144,6 +162,11 @@ mkdir -p "$destination"
     case "$relative" in
         scripts/config.py|scripts/version.py)
             if [ "$updating" -eq 1 ] && [ -e "$destination/$relative" ]; then
+                continue
+            fi
+            ;;
+        scripts/cl-*.py)
+            if [ "$updating" -eq 1 ] && [ -n "$kept_backend" ] && [ "$relative" != "scripts/$kept_backend" ]; then
                 continue
             fi
             ;;
@@ -183,5 +206,5 @@ if [ "$updating" -eq 1 ]; then
 else
     echo "Installed changelog-entry to $destination"
 fi
-echo "Next: edit $destination/scripts/version.py and $destination/scripts/config.py as the user confirms,"
+echo "Next: keep one scripts/cl-*.py backend (delete the other), edit $destination/scripts/version.py and $destination/scripts/config.py as the user confirms,"
 echo "then delete the TEMPLATE NOTICE comment block in $destination/SKILL.md."
