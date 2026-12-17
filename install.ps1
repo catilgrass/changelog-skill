@@ -87,11 +87,16 @@ try {
 
     $updating = Test-Path $destination
     $oldNotice = $true
+    $oldUsers = $null
     if ($updating) {
         $installedSkill = Join-Path $destination "SKILL.md"
         if (Test-Path $installedSkill) {
             $installedText = [System.IO.File]::ReadAllText($installedSkill)
             $oldNotice = $installedText -match 'TEMPLATE NOTICE'
+            $usersMatch = [System.Text.RegularExpressions.Regex]::Match($installedText, '(?ms)^# Users[ \t]*\r?\n.*?(?=^# |^<!-- TEMPLATE NOTICE|\z)')
+            if ($usersMatch.Success) {
+                $oldUsers = $usersMatch.Value.TrimEnd()
+            }
         } else {
             $oldNotice = $false
         }
@@ -149,6 +154,17 @@ try {
         $extraPath = Join-Path $sourceRootDir $extra
         if (Test-Path $extraPath) {
             Copy-Item -Path $extraPath -Destination (Join-Path $destination $extra) -Force
+        }
+    }
+
+    if ($updating -and $oldUsers -and (Test-Path (Join-Path $destination "SKILL.md"))) {
+        $skillPath = Join-Path $destination "SKILL.md"
+        $skillText = [System.IO.File]::ReadAllText($skillPath)
+        $newUsersMatch = [System.Text.RegularExpressions.Regex]::Match($skillText, '(?ms)^# Users[ \t]*\r?\n.*?(?=^# |^<!-- TEMPLATE NOTICE|\z)')
+        if ($newUsersMatch.Success) {
+            $skillText = $skillText.Substring(0, $newUsersMatch.Index) + $oldUsers + "`n`n" + $skillText.Substring($newUsersMatch.Index + $newUsersMatch.Length)
+            $utf8 = [System.Text.UTF8Encoding]::new($false)
+            [System.IO.File]::WriteAllText($skillPath, $skillText, $utf8)
         }
     }
 

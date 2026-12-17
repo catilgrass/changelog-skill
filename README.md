@@ -20,19 +20,19 @@ Windows PowerShell:
 iwr -useb https://catilgrass.github.io/changelog-skill/install.ps1 | iex
 ```
 
-`wget -qO-` works in place of `curl -fsSL`. The installer copies both backends (`scripts/cl-default.py` and `scripts/cl-kac.py`); the agent asks the user which style to use and deletes the other backend, keeping exactly one. The installer asks before updating an existing install; pass `--yes` (or `-Yes`) to skip the prompt. Update mode overwrites the fixed files and keeps the editable files (`scripts/config.py`, `scripts/version.py`) and the single chosen backend, without restoring the deleted one, and removes the template notice from `SKILL.md` when the installed copy already had it removed.
+`wget -qO-` works in place of `curl -fsSL`. The installer copies both backends (`scripts/cl-default.py` and `scripts/cl-kac.py`); the agent asks the user who the changelog is for and which style to use, writes the audience into the `# Users` section at the top of `SKILL.md`, and deletes the other backend, keeping exactly one. The installer asks before updating an existing install; pass `--yes` (or `-Yes`) to skip the prompt. Update mode overwrites the fixed files and keeps the editable files (`scripts/config.py`, `scripts/version.py`), the `# Users` section of `SKILL.md`, and the single chosen backend, without restoring the deleted one, and removes the template notice from `SKILL.md` when the installed copy already had it removed.
 
 ## Install with an agent
 
 Copy this sentence to your agent:
 
 ```text
-Install the `changelog-entry skill` from https://github.com/catilgrass/changelog-skill into the current project, then stop and ask me directly for the changelog style (default or Keep a Changelog), the version source and the file names, keep only the backend for the chosen style, wire scripts/config.py and scripts/version.py according to my answers, and delete the Template Notice in SKILL.md.
+Install the `changelog-entry skill` from https://github.com/catilgrass/changelog-skill into the current project, then stop and ask me directly for the user group the changelog is written for, the changelog style (default or Keep a Changelog), the version source and the file names, write the user group into the `# Users` section at the top of SKILL.md, keep only the backend for the chosen style, wire scripts/config.py and scripts/version.py according to my answers, and delete the Template Notice in SKILL.md.
 ```
 
 ## Usage
 
-The skill is installed as `changelog-entry`. Keep exactly one backend in `scripts/`:
+The skill is installed as `changelog-entry`. The `# Users` section at the top of `SKILL.md` states who the changelog is written for and what they care about; the agent reads it and writes or revises entries for that audience. Keep exactly one backend in `scripts/`:
 
 - `scripts/cl-default.py`: keeps `CHANGELOG-DETAILS.md` as the source and generates `CHANGELOG.md` from it. Draft fields are `summary`, `category` (`bugfix`, `optimized`, `feature`, `refactor`), `scope` and `breaking`.
 - `scripts/cl-kac.py`: keeps a single `CHANGELOG.md` in Keep a Changelog format (`## [Unreleased]`, `### Added` through `### Security`, `## [version] - YYYY-MM-DD`, `- ` bullets). Draft fields are `summary` and `category` (`added`, `changed`, `deprecated`, `removed`, `fixed`, `security`).

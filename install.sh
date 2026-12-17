@@ -8,10 +8,14 @@ SKILL_NAME="changelog-entry"
 assume_yes=0
 source_dir=""
 tmp=""
+users_tmp=""
 
 cleanup() {
     if [ -n "$tmp" ] && [ -d "$tmp" ]; then
         rm -rf "$tmp"
+    fi
+    if [ -n "$users_tmp" ] && [ -f "$users_tmp" ]; then
+        rm -f "$users_tmp"
     fi
 }
 
@@ -117,6 +121,20 @@ if [ -e "$destination" ]; then
     fi
 fi
 
+trap cleanup EXIT INT TERM
+
+if [ "$updating" -eq 1 ] && [ -f "$destination/SKILL.md" ]; then
+    users_tmp=$(mktemp 2>/dev/null || mktemp -t changelog-skill-users)
+    awk '
+        /^# Users[ ]*$/ { capture = 1 }
+        capture {
+            if (seen && ($0 ~ /^# / || $0 ~ /^<!-- TEMPLATE NOTICE/)) { exit }
+            if ($0 ~ /^# Users[ ]*$/) { seen = 1 }
+            print
+        }
+    ' "$destination/SKILL.md" > "$users_tmp"
+fi
+
 if [ "$updating" -eq 1 ] && [ "$assume_yes" -eq 0 ]; then
     answer=""
     if [ -r /dev/tty ]; then
@@ -182,6 +200,34 @@ for extra in LICENSE README.md; do
         cp "$source_root/$extra" "$destination/$extra"
     fi
 done
+
+if [ "$updating" -eq 1 ] && [ -n "$users_tmp" ] && [ -s "$users_tmp" ] && [ -f "$destination/SKILL.md" ]; then
+    awk -v users_file="$users_tmp" '
+        BEGIN {
+            count = 0
+            while ((getline line < users_file) > 0) {
+                users[++count] = line
+            }
+            close(users_file)
+            replacing = 0
+        }
+        /^# Users[ ]*$/ {
+            for (i = 1; i <= count; i++) print users[i]
+            replacing = 1
+            next
+        }
+        replacing {
+            if ($0 ~ /^# / || $0 ~ /^<!-- TEMPLATE NOTICE/) {
+                replacing = 0
+                print
+                next
+            }
+            next
+        }
+        { print }
+    ' "$destination/SKILL.md" > "$destination/SKILL.md.merge"
+    mv "$destination/SKILL.md.merge" "$destination/SKILL.md"
+fi
 
 strip_notice() {
     awk '

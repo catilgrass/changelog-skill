@@ -758,7 +758,13 @@ class InstallerTests(unittest.TestCase):
             installed = read_text(skill_path)
             start = installed.index("<!-- TEMPLATE NOTICE")
             end = installed.index("-->", start) + len("-->")
-            write_text(skill_path, installed[:start] + installed[end:])
+            stripped = installed[:start] + installed[end:]
+            stripped = re.sub(
+                r"<!-- TEMPLATE USERS.*?-->",
+                "Application teams that embed the CLI and care about release stability.",
+                stripped,
+            )
+            write_text(skill_path, stripped)
             (dest / "scripts" / "config.py").write_text("# custom config\n", encoding="utf-8")
 
             update = subprocess.run(
@@ -773,6 +779,11 @@ class InstallerTests(unittest.TestCase):
             self.assertEqual(update.returncode, 0, update.stderr)
             updated = read_text(skill_path)
             self.assertNotIn("TEMPLATE NOTICE", updated)
+            self.assertNotIn("TEMPLATE USERS", updated)
+            self.assertIn(
+                "Application teams that embed the CLI and care about release stability.",
+                updated,
+            )
             self.assertTrue(updated.startswith("---\n"))
             self.assertIn("# Writing a Changelog Entry", updated)
             self.assertEqual(read_text(dest / "scripts" / "config.py"), "# custom config\n")
@@ -889,7 +900,13 @@ class InstallerTests(unittest.TestCase):
             installed = read_text(skill_path)
             start = installed.index("<!-- TEMPLATE NOTICE")
             end = installed.index("-->", start) + len("-->")
-            write_text(skill_path, installed[:start] + installed[end:])
+            stripped = installed[:start] + installed[end:]
+            stripped = re.sub(
+                r"<!-- TEMPLATE USERS.*?-->",
+                "Desktop editors who write plugins and care about breaking changes.",
+                stripped,
+            )
+            write_text(skill_path, stripped)
             (dest / "scripts" / "config.py").write_text("# custom config\n", encoding="utf-8")
             (dest / "README.md").write_text("stale readme", encoding="utf-8")
             (dest / "scripts" / "cl-kac.py").unlink()
@@ -911,7 +928,13 @@ class InstallerTests(unittest.TestCase):
                 read_text(dest / "scripts" / "cl-default.py"),
                 read_text(SKILL_DIR / "scripts" / "cl-default.py"),
             )
-            self.assertNotIn("TEMPLATE NOTICE", read_text(skill_path))
+            updated = read_text(skill_path)
+            self.assertNotIn("TEMPLATE NOTICE", updated)
+            self.assertNotIn("TEMPLATE USERS", updated)
+            self.assertIn(
+                "Desktop editors who write plugins and care about breaking changes.",
+                updated,
+            )
 
 
 class ContentTests(unittest.TestCase):
@@ -940,6 +963,8 @@ class ContentTests(unittest.TestCase):
             "CHANGELOG-DETAILS.md",
             "CHANGELOG.md",
             "Keep a Changelog",
+            "# Users",
+            "TEMPLATE USERS",
             "__CHANGELOG_DRAFT.md",
             "__CHANGELOG_BACKUP.md",
             "__CHANGELOG_REWRITE.md",
@@ -947,12 +972,16 @@ class ContentTests(unittest.TestCase):
             "__CHANGELOG_DETAILS_REWRITE.md",
         ):
             self.assertIn(needle, skill)
+        self.assertLess(skill.index("# Users"), skill.index("<!-- TEMPLATE NOTICE"))
+        self.assertLess(skill.index("# Users"), skill.index("# Writing a Changelog Entry"))
         lowered = skill.lower()
         self.assertIn("stop and ask the user", lowered)
         self.assertIn("do not investigate", lowered)
         self.assertIn("confirm", lowered)
         self.assertIn("suggest", lowered)
         self.assertIn("delete the other backend", lowered)
+        self.assertIn("user group", lowered)
+        self.assertIn("writing for the users", lowered)
 
         config = read_text(SKILL_DIR / "scripts" / "config.py")
         self.assertIn("UNINTEGRATED", config)
@@ -995,7 +1024,8 @@ class ContentTests(unittest.TestCase):
             'href="https://github.com/catilgrass/changelog-skill"', page
         )
         self.assertIn("changelog-entry skill", page)
-        self.assertIn("随后停下直接问我使用哪种 changelog 风格", page)
+        self.assertIn("随后停下直接问我 changelog 的用户群体", page)
+        self.assertIn("# Users", page)
         self.assertIn("只保留所选风格的后端", page)
         self.assertIn("让 AI Agent 自动维护 CHANGELOG.md", page)
         self.assertNotIn("scripts/changelog.py get-version", page)

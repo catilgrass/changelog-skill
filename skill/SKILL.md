@@ -3,6 +3,10 @@ name: changelog-entry
 description: Record a change to the project's shipped content in the project's changelog with the bundled `scripts/changelog.py`, and decide whether the current version already covers it. The remaining `scripts/cl-*.py` backend picks the style, either `cl-default.py` with `CHANGELOG-DETAILS.md` and a generated `CHANGELOG.md`, or `cl-kac.py` with one `CHANGELOG.md` in Keep a Changelog format. Use after finishing a change to shipped code, or when the user asks for a changelog entry, a release note, or how to fill `__CHANGELOG_DRAFT.md`. Do not use for tooling, docs-only, comment-only, formatting-only or test-only changes.
 ---
 
+# Users
+
+<!-- TEMPLATE USERS: replace this line with who uses this project and what they care about in the changelog. Keep the heading; updates keep this section. -->
+
 <!-- TEMPLATE NOTICE: delete this comment block after setup.
 Setup flow for the agent:
 
@@ -10,7 +14,10 @@ Setup flow for the agent:
    editable files below. Do not investigate the project's version source or
    directory layout before installing.
 2. Stop and ask the user directly instead of searching the project on your own.
-   Ask three questions, offering a suggestion for each:
+   Ask four questions, offering a suggestion for each:
+   - Who the changelog is written for: the project's user group and what they
+     care about in a changelog. Write the answer at the top of `SKILL.md` in the
+     `# Users` section, replacing the template comment.
    - Which changelog style to use: the default style (`scripts/cl-default.py`)
      or the Keep a Changelog style (`scripts/cl-kac.py`). Suggest the default
      style unless the project already speaks Keep a Changelog. After the answer,
@@ -29,7 +36,11 @@ Setup flow for the agent:
      (details backup and rewrite, default style only). Propose paths that fit
      the layout the user describes, for example `dev/CHANGELOG-DETAILS.md` or
      `docs/CHANGELOG-DETAILS.md`.
-3. Apply the answers only in the editable files and the backend choice:
+3. Apply the answers only in the editable files, the `# Users` section and the
+   backend choice:
+   - In `SKILL.md`, replace the TEMPLATE USERS comment in `# Users` with the
+     user group the user named and what they care about. Leave the rest of
+     `SKILL.md` unchanged.
    - Delete the `scripts/cl-*.py` backend the user did not choose, so exactly
      one backend remains.
    - `scripts/version.py`: wire `get_version` and `set_version` to the version
@@ -38,12 +49,12 @@ Setup flow for the agent:
    - `scripts/config.py`: set the file names the user chose and delete its
      `UNINTEGRATED` comment block. With the Keep a Changelog style the details
      names stay in the file unused.
-   Do not edit the fixed files (`scripts/changelog.py`, the installed
+   Do not edit the other fixed files (`scripts/changelog.py`, the installed
    `scripts/cl-*.py`, `scripts/draft.py`, `scripts/conflict.py`,
    `scripts/errors.py`, `scripts/util.py`); updates overwrite fixed files and
-   keep the editable ones.
+   keep the editable ones and the `# Users` section.
 4. After the answers are applied, delete this comment block. A later update
-   keeps this notice deleted.
+   keeps this notice deleted and keeps the `# Users` section.
 -->
 
 # Writing a Changelog Entry
@@ -58,6 +69,18 @@ defaults; the paths the editor uses come from `scripts/config.py`.
 Run the bundled editor from the repository root as
 `python3 <skill>/scripts/changelog.py <COMMAND>`, where `<skill>` is the
 directory holding this `SKILL.md`, normally `.agents/skills/changelog-entry`.
+
+## Writing for the users
+
+Read the `# Users` section at the top of this file before writing or revising an
+entry. It names who reads this changelog and what they care about. Write and
+revise every entry for that audience: say what they receive in their terms,
+keep the consequences they act on, omit internal details they do not care about,
+and choose the category, scope and wording by what matters to them. Revising an
+entry means bringing it in line with the same audience; when the user changes
+the audience, update `# Users` and revise existing entries to match. If `# Users`
+still holds the template comment, stop and ask the user who the changelog is for
+before writing an entry.
 
 Commands:
 
