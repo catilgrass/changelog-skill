@@ -149,6 +149,18 @@ def parse_scope_parts(parts: list[str]) -> list[str]:
     return [combined]
 
 
+def read_body(path: Path, body_lines: list[str], enabled: bool) -> list[str]:
+    if not enabled:
+        if any(line.strip() for line in body_lines):
+            raise draft_error(
+                path,
+                "this style has no entry details; write the change as one short `summary` line",
+            )
+        return []
+    body_trimmed = "\n".join(body_lines).strip()
+    return [line.rstrip() for line in rust_lines(body_trimmed)]
+
+
 def read_fields(path: Path, known: set[str]) -> tuple[dict[str, list[str]], list[str]]:
     """Read a draft file into its raw front-matter fields and body lines."""
     try:

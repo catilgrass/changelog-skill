@@ -11,9 +11,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import config as skill_config
-from draft import draft_error, parse_string_parts, read_fields
+from draft import draft_error, parse_string_parts, read_body, read_fields
 from errors import ChangelogError
-from util import paragraphs, rust_lines
+from util import rust_lines
 
 SOURCE = skill_config.CHANGELOG
 SOURCE_BACKUP = skill_config.BACKUP
@@ -25,6 +25,7 @@ VIEW_REWRITE = None
 REWRITTEN_FILES = (skill_config.CHANGELOG,)
 WRITE_NEEDS_VERSION = False
 ARCHIVE_NEEDS_VERSION = True
+DETAILS = False
 
 CATEGORIES = ("added", "changed", "deprecated", "removed", "fixed", "security")
 CATEGORY_HEADINGS = {
@@ -38,7 +39,7 @@ CATEGORY_HEADINGS = {
 
 DRAFT_TEMPLATE = (
     "---\n"
-    "# What changed, in one line.\n"
+    "# What changed, in one short line; this style has no entry details.\n"
     'summary: ""\n'
     "# added | changed | deprecated | removed | fixed | security\n"
     "category: added\n"
@@ -106,41 +107,12 @@ class Category:
 @dataclass
 class Entry:
     summary: str = ""
-    body: list[str] = field(default_factory=list)
 
     def same_identity(self, other: "Entry") -> bool:
         return self.summary == other.summary
 
-    def merge_body(self, other: "Entry") -> None:
-        ours = paragraphs(self.body)
-        theirs = paragraphs(other.body)
-        if ours == theirs:
-            return
-        for paragraph in theirs:
-            if paragraph not in ours:
-                ours.append(paragraph)
-        self.body = rust_lines("\n\n".join(ours))
-
     def render(self) -> str:
-        block = f"- {self.summary}"
-        body = "\n".join(self.body).strip()
-        if not body:
-            return block
-        indented = []
-        for line in rust_lines(body):
-            indented.append(f"  {line}" if line.strip() else "")
-        return block + "\n\n" + "\n".join(indented)
-
-
-def clean_body(lines: list[str]) -> list[str]:
-    cleaned = [line.rstrip() for line in lines]
-    start = 0
-    end = len(cleaned)
-    while start < end and not cleaned[start].strip():
-        start += 1
-    while end > start and not cleaned[end - 1].strip():
-        end -= 1
-    return cleaned[start:end]
+        return f"- {self.summary}"
 
 
 def read_draft(path: Path) -> tuple[Category, Entry]:
@@ -153,15 +125,13 @@ def read_draft(path: Path) -> tuple[Category, Entry]:
 
     summary = " ".join(summary_raw.split())
     if not summary:
-        raise draft_error(path, "`summary` is empty; write what changed in one line")
+        raise draft_error(path, "`summary` is empty; write what changed in one short line")
 
     if not category_raw.strip():
         raise draft_error(path, "`category` is missing")
     category = Category.from_draft(category_raw)
-
-    body_trimmed = "\n".join(body_lines).strip()
-    body = clean_body([line.rstrip() for line in rust_lines(body_trimmed)])
-    return category, Entry(summary=summary, body=body)
+    read_body(path, body_lines, DETAILS)
+    return category, Entry(summary=summary)
 
 
 def heading(line: str) -> tuple[int, str] | None:
@@ -244,11 +214,9 @@ class CategorySection:
     def merge_entries(self) -> None:
         merged: list[Entry] = []
         for entry in self.entries:
-            existing = next((item for item in merged if item.same_identity(entry)), None)
-            if existing is not None:
-                existing.merge_body(entry)
-            else:
-                merged.append(entry)
+            if any(item.same_identity(entry) for item in merged):
+                continue
+            merged.append(entry)
         self.entries = merged
 
     def render(self) -> str:
@@ -266,37 +234,21 @@ class CategorySection:
 
 def parse_category(segment: list[str], category: Category, level: int) -> CategorySection:
     section = CategorySection(category=category, level=level)
-    current: Entry | None = None
     stopped = False
-
-    def finish() -> None:
-        nonlocal current
-        if current is not None:
-            current.body = clean_body(current.body)
-            section.entries.append(current)
-            current = None
-
     for line in segment[1:]:
         if not stopped and heading(line) is not None:
             stopped = True
         if stopped:
-            finish()
             section.outro.append(line)
             continue
         if line.startswith(("- ", "* ", "+ ")):
-            finish()
-            current = Entry(summary=line[2:].strip(), body=[])
+            section.entries.append(Entry(summary=line[2:].strip()))
             continue
-        if current is not None:
-            if line.startswith("  "):
-                current.body.append(line[2:])
-            elif not line.strip():
-                current.body.append("")
+        if line.strip():
+            if section.entries:
+                section.outro.append(line)
             else:
-                current.body.append(line)
-            continue
-        section.intro.append(line)
-    finish()
+                section.intro.append(line)
     return section
 
 

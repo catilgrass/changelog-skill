@@ -226,7 +226,7 @@ class SummaryTests(unittest.TestCase):
 class KacDocumentTests(unittest.TestCase):
     def test_an_entry_creates_header_unreleased_and_category(self) -> None:
         doc = kac.Document.parse("")
-        doc.add_entry(None, kac.Category("added"), kac.Entry("Add a flag", []))
+        doc.add_entry(None, kac.Category("added"), kac.Entry("Add a flag"))
         self.assertEqual(
             doc.render(),
             "# Changelog\n\n"
@@ -236,26 +236,19 @@ class KacDocumentTests(unittest.TestCase):
 
     def test_categories_are_rendered_in_keep_a_changelog_order(self) -> None:
         doc = kac.Document.parse("## [Unreleased]\n\n### Fixed\n\n- Fix.\n")
-        doc.add_entry(None, kac.Category("added"), kac.Entry("Add.", []))
-        doc.add_entry(None, kac.Category("security"), kac.Entry("Secure.", []))
+        doc.add_entry(None, kac.Category("added"), kac.Entry("Add."))
+        doc.add_entry(None, kac.Category("security"), kac.Entry("Secure."))
         rendered = doc.render()
         self.assertLess(rendered.index("### Added"), rendered.index("### Fixed"))
         self.assertLess(rendered.index("### Fixed"), rendered.index("### Security"))
 
-    def test_body_is_rendered_indented_and_read_back(self) -> None:
+    def test_entry_is_one_short_bullet_and_details_are_off(self) -> None:
+        self.assertFalse(kac.DETAILS)
         doc = kac.Document.parse("")
-        doc.add_entry(
-            None,
-            kac.Category("fixed"),
-            kac.Entry("Fix it", ["The body.", "", "Second paragraph."]),
-        )
+        doc.add_entry(None, kac.Category("fixed"), kac.Entry("Fix it"))
         rendered = doc.render()
-        self.assertIn("- Fix it\n\n  The body.\n\n  Second paragraph.", rendered)
-        reparsed = kac.Document.parse(rendered)
-        body = kac.VersionBody.parse(reparsed.versions[0].body, 2)
-        entry = body.categories[0].entries[0]
-        self.assertEqual(entry.body, ["The body.", "", "Second paragraph."])
-        self.assertEqual(reparsed.render(), rendered)
+        self.assertIn("### Fixed\n\n- Fix it\n", rendered)
+        self.assertNotIn("  ", rendered)
 
     def test_archive_renames_unreleased_to_version_and_date(self) -> None:
         doc = kac.Document.parse("## [Unreleased]\n\n### Fixed\n\n- Fix.\n")
@@ -287,15 +280,14 @@ class KacDocumentTests(unittest.TestCase):
 
     def test_normalize_merges_sections_and_duplicate_entries(self) -> None:
         text = (
-            "## [Unreleased]\n\n### Fixed\n\n- Same\n\n  Body one.\n\n"
-            "### Fixed\n\n- Same\n\n  Body two.\n\n### Added\n\n- New\n"
+            "## [Unreleased]\n\n### Fixed\n\n- Same\n\n- Other\n\n"
+            "### Fixed\n\n- Same\n\n### Added\n\n- New\n"
         )
         doc = kac.Document.parse(text)
         doc.normalize()
         self.assertEqual(
             doc.render(),
-            "## [Unreleased]\n\n### Added\n\n- New\n\n### Fixed\n\n"
-            "- Same\n\n  Body one.\n\n  Body two.\n",
+            "## [Unreleased]\n\n### Added\n\n- New\n\n### Fixed\n\n- Same\n- Other\n",
         )
 
     def test_trailing_link_definitions_are_preserved(self) -> None:
@@ -305,7 +297,7 @@ class KacDocumentTests(unittest.TestCase):
             "[Unreleased]: https://example.com/compare/v0.1.0...HEAD\n"
         )
         doc = kac.Document.parse(text)
-        doc.add_entry(None, kac.Category("fixed"), kac.Entry("Fix.", []))
+        doc.add_entry(None, kac.Category("fixed"), kac.Entry("Fix."))
         rendered = doc.render()
         self.assertIn("- New.", rendered)
         self.assertIn("- Fix.", rendered)
@@ -441,14 +433,22 @@ class KacDraftTests(unittest.TestCase):
         path.write_text(text, encoding="utf-8")
         return kac.read_draft(path)
 
-    def test_draft_states_summary_category_and_body(self) -> None:
+    def test_draft_states_summary_and_category(self) -> None:
         category, parsed = self.read(
             "stated.md",
-            "---\nsummary: Fix the blocking read\ncategory: fixed\n---\n\nThe body.\n",
+            "---\nsummary: Fix the blocking read\ncategory: fixed\n---\n",
         )
         self.assertEqual(category.heading, "Fixed")
         self.assertEqual(parsed.summary, "Fix the blocking read")
-        self.assertEqual(parsed.body, ["The body."])
+        self.assertFalse(hasattr(parsed, "body"))
+
+    def test_non_empty_body_is_refused(self) -> None:
+        with self.assertRaises(kac.ChangelogError) as raised:
+            self.read(
+                "body.md",
+                "---\nsummary: S\ncategory: fixed\n---\n\nDetails.\n",
+            )
+        self.assertIn("no entry details", str(raised.exception))
 
     def test_folded_summary_becomes_one_line(self) -> None:
         _, parsed = self.read("folded.md", "---\nsummary: first\n  second\ncategory: fixed\n---\n")

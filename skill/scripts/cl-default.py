@@ -11,7 +11,7 @@ from functools import cmp_to_key
 from pathlib import Path
 
 import config as skill_config
-from draft import draft_error, parse_scope_parts, parse_string_parts, read_fields, validate_scope
+from draft import draft_error, parse_scope_parts, parse_string_parts, read_body, read_fields, validate_scope
 from errors import ChangelogError
 from util import paragraphs, rust_lines
 
@@ -25,6 +25,7 @@ VIEW_REWRITE = skill_config.REWRITE
 REWRITTEN_FILES = (skill_config.DETAILS, skill_config.CHANGELOG)
 WRITE_NEEDS_VERSION = True
 ARCHIVE_NEEDS_VERSION = False
+DETAILS = True
 
 CATEGORIES = ("bugfix", "optimized", "feature", "refactor")
 CATEGORY_HEADINGS = {
@@ -130,8 +131,7 @@ def read_draft(path: Path) -> tuple[Category, Entry]:
     else:
         raise draft_error(path, f"`breaking` is not a boolean: `{breaking_raw.strip()}`")
 
-    body_trimmed = "\n".join(body_lines).strip()
-    body = [line.rstrip() for line in rust_lines(body_trimmed)]
+    body = read_body(path, body_lines, DETAILS)
 
     return category, Entry(
         breaking=breaking,

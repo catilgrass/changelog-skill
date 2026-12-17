@@ -39,16 +39,12 @@ KAC_DRAFT_ADDED = """---
 summary: Add export flag
 category: added
 ---
-
-Adds an export flag.
 """
 
 KAC_DRAFT_FIXED = """---
 summary: Fix the blocking read in sync
 category: fixed
 ---
-
-The `sync` command no longer blocks.
 """
 
 INTEGRATED_VERSION = """from pathlib import Path
@@ -475,7 +471,7 @@ class KacCliTests(ToolCase):
             changelog,
             "# Changelog\n\n"
             "All notable changes to this project will be documented in this file.\n\n"
-            "## [Unreleased]\n\n### Added\n\n- Add export flag\n\n  Adds an export flag.\n",
+            "## [Unreleased]\n\n### Added\n\n- Add export flag\n",
         )
         commit_all(self.root, "first entry")
 
@@ -511,6 +507,17 @@ class KacCliTests(ToolCase):
         already = self.cli(["archive"])
         self.assertEqual(already.returncode, 1)
         self.assertIn("already archived", already.stderr)
+
+    def test_write_refuses_entry_details(self) -> None:
+        self.cli(["write-reset"])
+        write_text(
+            self.root / "__CHANGELOG_DRAFT.md",
+            "---\nsummary: Add export flag\ncategory: added\n---\n\nAdds an export flag.\n",
+        )
+        refused = self.cli(["write"])
+        self.assertEqual(refused.returncode, 1)
+        self.assertIn("no entry details", refused.stderr)
+        self.assertFalse((self.root / "CHANGELOG.md").exists())
 
     def test_dirty_refusal_and_allow_dirty(self) -> None:
         self.cli(["write-reset"])
@@ -982,6 +989,9 @@ class ContentTests(unittest.TestCase):
         self.assertIn("delete the other backend", lowered)
         self.assertIn("user group", lowered)
         self.assertIn("writing for the users", lowered)
+        self.assertIn("recommend", lowered)
+        self.assertIn("industry-standard", lowered)
+        self.assertIn("entry details", lowered)
 
         config = read_text(SKILL_DIR / "scripts" / "config.py")
         self.assertIn("UNINTEGRATED", config)

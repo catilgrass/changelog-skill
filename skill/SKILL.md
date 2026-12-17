@@ -18,9 +18,13 @@ Setup flow for the agent:
    - Who the changelog is written for: the project's user group and what they
      care about in a changelog. Write the answer at the top of `SKILL.md` in the
      `# Users` section, replacing the template comment.
-   - Which changelog style to use: the default style (`scripts/cl-default.py`)
-     or the Keep a Changelog style (`scripts/cl-kac.py`). Suggest the default
-     style unless the project already speaks Keep a Changelog. After the answer,
+   - Which changelog style to use. Introduce both styles and their differences
+     before asking: the default style (`scripts/cl-default.py`) keeps entry
+     details, detailed hierarchical scopes and a fine-grained `breaking` flag
+     in a details file plus a generated summary; the Keep a Changelog style
+     (`scripts/cl-kac.py`) follows the industry-standard Keep a Changelog
+     format with one short bullet per change and no entry details, scopes or
+     breaking flag. Recommend the Keep a Changelog style. After the answer,
      confirm which backend the user chose, keep that `cl-*.py` file in
      `scripts/` and delete the other backend files so exactly one remains.
    - Where the project version lives and how it should be read and written.
@@ -263,7 +267,8 @@ A change that does several of these is several entries.
 The active backend is `scripts/cl-kac.py`. The project keeps one `CHANGELOG.md` at the repository
 root in [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) format: a title and intro, an
 `## [Unreleased]` section, dated `## [version] - YYYY-MM-DD` sections, the six Keep a Changelog
-categories in the fixed order below, and one `- ` bullet per change.
+categories in the fixed order below, and one short `- ` bullet per change. This backend has entry
+details off: an entry is one short line, and a draft body is refused.
 
 ```markdown
 # Changelog
@@ -341,14 +346,13 @@ and still untracked, commit it before the first `write`.
 summary: Fix the blocking read in sync
 category: fixed
 ---
-
-The `sync` command no longer blocks when the server answers before the reader is ready.
 ```
 
-- `summary` is one line, no trailing period, no markdown link; it becomes the bullet text.
+- `summary` is one short line, no trailing period, no markdown link; it becomes the bullet text.
+  Put the whole change there, including what breaks for a breaking change.
 - `category` is `added`, `changed`, `deprecated`, `removed`, `fixed`, or `security`.
-- The body is optional. `write` places it under the bullet as an indented paragraph saying what
-  changed and why. For a breaking change it also says what a caller or a repository has to do.
+- Entry details are off in this style: do not write a body below the front matter. A non-empty
+  body is refused by `write`.
 
 A change that does several of these is several entries.
 
